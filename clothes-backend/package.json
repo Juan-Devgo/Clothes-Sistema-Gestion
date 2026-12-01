@@ -1,0 +1,24 @@
+{
+  "name": "clothes-backend",
+  "module": "src/main.ts",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "bun --watch src/main.ts",
+    "start": "bun src/main.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "db:migrate": "bun src/infrastructure/persistence/sqlite/migrate-cli.ts",
+    "db:import-strapi": "bun src/tools/strapi-import/cli.ts"
+  },
+  "dependencies": {
+    "hono": "4.13.21",
+    "nodemailer": "7.0.9",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "@types/nodemailer": "7.0.2",
+    "typescript": "5"
+  }
+}
