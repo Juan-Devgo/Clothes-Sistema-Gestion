@@ -1,0 +1,7 @@
+# agentes
+.claude
+.agents
+
+# entorno y datos locales
+.env
+data/
