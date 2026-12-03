@@ -15,7 +15,15 @@ terraform {
     }
   }
 
-  # Estado local (terraform.tfstate, ignorado por git). Para guardarlo en S3 cifrado ver README.md.
+  # Estado en S3 (bucket privado, versionado y cifrado, creado fuera de Terraform;
+  # ver README.md, «Estado remoto»). use_lockfile: bloqueo nativo de S3, sin DynamoDB.
+  backend "s3" {
+    bucket       = "clothes-tfstate-869839986544"
+    key          = "clothes/terraform.tfstate"
+    region       = "us-east-2"
+    encrypt      = true
+    use_lockfile = true
+  }
 }
 
 provider "aws" {

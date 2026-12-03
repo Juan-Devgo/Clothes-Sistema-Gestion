@@ -1,0 +1,204 @@
+# CI/CD (ver infra/README.md, «CI/CD con GitHub Actions»).
+#
+# - PR a main: versión, typecheck y pruebas del backend y del frontend, pruebas
+#   de la infraestructura y terraform fmt/validate/test. Sin credenciales de AWS.
+# - Push a main (el merge): los mismos checks, luego `AUTO_APPROVE=1 infra/deploy.sh`
+#   en el environment production (rol de AWS por OIDC) y al final la release.
+#
+# Versión: una rama release/X.Y.Z (o release/vX.Y.Z) publica la release vX.Y.Z;
+# cualquier otra rama sube el parche de la última etiqueta (v1.2.3 → v1.2.4).
+name: CI/CD
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# En una PR, un commit nuevo cancela la corrida anterior; en main nunca se corta un despliegue
+concurrency:
+  group: ci-cd-${{ github.event_name == 'push' && 'main' || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  BUN_VERSION: 1.4.5
+  TERRAFORM_VERSION: 1.15.9
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Calcular la versión
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          set -euo pipefail
+          branch="${HEAD_REF}"
+          if [[ "${GITHUB_EVENT_NAME}" == "push" ]]; then
+            # La rama de la PR que produjo este commit (merge, squash o rebase)
+            branch="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls" \
+              --jq '[.[] | select(.base.ref == "main")][0].head.ref // ""')"
+          fi
+          latest="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n1)"
+          latest="${latest#v}"
+          if [[ "${branch}" =~ ^release/v?([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            version="${BASH_REMATCH[1]}"
+          elif [[ -n "${latest}" ]]; then
+            IFS=. read -r major minor patch <<<"${latest}"
+            version="${major}.${minor}.$((patch + 1))"
+          else
+            version="0.1.0"
+          fi
+          if git rev-parse -q --verify "refs/tags/v${version}" >/dev/null; then
+            echo "::error::La etiqueta v${version} ya existe. Use otra versión en el nombre de la rama."
+            exit 1
+          fi
+          if [[ -n "${latest}" && "$(printf '%s\n%s\n' "${latest}" "${version}" | sort -V | tail -n1)" != "${version}" ]]; then
+            echo "::error::v${version} es menor que la última release (v${latest})."
+            exit 1
+          fi
+          echo "Rama: ${branch:-(ninguna)}. Versión: v${version} (última: ${latest:-ninguna})."
+          echo "version=${version}" >>"${GITHUB_OUTPUT}"
+
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: clothes-backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun test
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: clothes-frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun test
+
+  infra:
+    name: Infra
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+      - name: Pruebas de la CloudFront Function
+        run: bun test
+      - run: terraform fmt -check -recursive
+      # Sin backend: validar y probar no necesitan el estado ni credenciales de AWS
+      - run: terraform init -backend=false -input=false
+      - run: terraform validate
+      - run: terraform test
+
+  deploy:
+    name: Deploy
+    if: github.event_name == 'push'
+    needs: [version, backend, frontend, infra]
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://www.clothes-sg.online
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      # Los nombres de TF_VAR_* distinguen mayúsculas: GitHub guarda los suyos en mayúsculas
+      TF_VAR_allowed_ips: ${{ secrets.TF_VAR_ALLOWED_IPS }}
+      TF_VAR_admin_email: ${{ secrets.TF_VAR_ADMIN_EMAIL }}
+      TF_VAR_ses_identity: ${{ secrets.TF_VAR_SES_IDENTITY }}
+      TF_VAR_smtp_from: ${{ secrets.TF_VAR_SMTP_FROM }}
+      TF_VAR_domain_names: ${{ vars.TF_VAR_DOMAIN_NAMES }}
+      TF_VAR_db_password_version: ${{ vars.TF_VAR_DB_PASSWORD_VERSION }}
+      TF_VAR_create_test_resources: ${{ vars.TF_VAR_CREATE_TEST_RESOURCES }}
+      TF_VAR_aws_region: ${{ vars.AWS_REGION }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # El repositorio es público: se ocultan del registro los correos y las IP
+      # tal como Terraform los muestra en el plan (sueltos, no la cadena entera)
+      - name: Ocultar valores privados en el registro
+        run: |
+          set -euo pipefail
+          {
+            printf '%s\n' "${TF_VAR_admin_email}" "${TF_VAR_ses_identity}" "${TF_VAR_smtp_from}"
+            printf '%s\n' "${TF_VAR_admin_email} ${TF_VAR_ses_identity} ${TF_VAR_smtp_from}" |
+              grep -oE '[^<>[:space:]"]+@[^<>[:space:]"]+' || true
+            printf '%s\n' "${TF_VAR_allowed_ips}" | grep -oE '[0-9A-Fa-f:.]+(/[0-9]+)?' || true
+            printf '%s\n' "${TF_VAR_allowed_ips}" | grep -oE '[0-9A-Fa-f:.]+(/[0-9]+)?' | cut -d/ -f1 || true
+          } | while IFS= read -r value; do
+            [[ ${#value} -ge 6 ]] || continue
+            echo "::add-mask::${value}"
+            echo "::add-mask::${value,,}"
+          done
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          # deploy.sh lee `terraform output -raw`: el envoltorio lo ensuciaría
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: github-deploy-${{ github.run_id }}
+          mask-aws-account-id: true
+
+      - name: Desplegar
+        run: AUTO_APPROVE=1 infra/deploy.sh
+
+  release:
+    name: Release
+    needs: [version, deploy]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Crear la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          gh release create "v${VERSION}" --repo "${GITHUB_REPOSITORY}" \
+            --target "${GITHUB_SHA}" --title "v${VERSION}" --generate-notes --latest

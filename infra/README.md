@@ -16,7 +16,7 @@ Lambda (Bun, provided.al2023, arm64) ──► Aurora Serverless v2 PostgreSQL (
 
 | Archivo | Qué crea |
 |---|---|
-| `versions.tf` | Versiones de Terraform y proveedores; estado local |
+| `versions.tf` | Versiones de Terraform y proveedores; estado en S3 |
 | `variables.tf` | Entradas (todas como `TF_VAR_*`) |
 | `storage.tf` | Buckets: frontend, fotos, artefactos (zip de la función), registros |
 | `database.tf` | Aurora Serverless v2 con Data API, secreto de la base, grupo de subredes y de seguridad |
@@ -104,6 +104,35 @@ pausada tarda unos 15 s más; si se agota el tiempo, repetirla.
 - Versión de Aurora: las menores se aplican solas en la ventana de mantenimiento (Terraform ignora ese
   cambio); para una mayor, cambiar `aurora_engine_version` y quitar `ignore_changes` en `database.tf`.
 
+## Estado remoto
+
+El estado está en el bucket `clothes-tfstate-869839986544` (us-east-2), clave
+`clothes/terraform.tfstate`: privado (sin acceso público, dueño del bucket), versionado (las versiones
+viejas se borran a los 90 días, quedan siempre las 20 últimas), cifrado (SSE-S3) y solo HTTPS. Se creó
+a mano, fuera de Terraform, y el bloqueo usa `use_lockfile` (sin DynamoDB). `terraform init` lo usa
+solo; para volver a una versión anterior del estado, restaurarla desde las versiones del objeto.
+
+## CI/CD con GitHub Actions
+
+`.github/workflows/ci-cd.yml`:
+
+- **PR a `main`:** versión, typecheck y pruebas del backend y del frontend, `bun test` de `infra` y
+  `terraform fmt -check`, `validate` y `test` (sin backend ni credenciales de AWS).
+- **Push a `main` (el merge):** los mismos checks; luego `AUTO_APPROVE=1 infra/deploy.sh` en el
+  environment `production` y al final la release con su etiqueta y notas generadas.
+- **Versión:** la rama `release/X.Y.Z` (o `release/vX.Y.Z`) publica `vX.Y.Z`; debe ser mayor que la
+  última y no existir (la PR falla si no). Otra rama sube el parche de la última etiqueta.
+- **AWS:** sin access keys. El job asume el rol `clothes-github-deploy` por OIDC; su política de
+  confianza solo acepta `repo:Juan-Devgo/Clothes-Sistema-Gestion:environment:production`, y el
+  environment solo acepta despliegues desde `main`.
+- **Variables:** el environment `production` tiene las mismas `TF_VAR_*` que `infra/.env`. Los correos
+  y las IP (`allowed_ips`, `admin_email`, `ses_identity`, `smtp_from`) son secretos porque el
+  repositorio es público; el workflow además los oculta del registro. Las demás (`domain_names`,
+  `db_password_version`, `create_test_resources`, `AWS_ROLE_ARN`, `AWS_REGION`) son variables. Al
+  cambiar `infra/.env` hay que cambiar también el environment: lo que falte allí, el apply lo quita
+  o lo vuelve a su valor por defecto (p. ej. sin `domain_names` se pierde el dominio).
+- **`main` protegida:** solo por PR, con los checks `Version`, `Backend`, `Frontend` e `Infra` en verde.
+
 ## Cambiar las IP permitidas
 
 Editar `TF_VAR_allowed_ips` y `infra/deploy.sh apply` (o `terraform apply`): se publica una versión nueva
@@ -159,21 +188,7 @@ función.
 
 - **El estado de Terraform tiene secretos:** el secreto de origen (`ORIGIN_VERIFY_SECRET`), la clave y
   el usuario SMTP de SES, y las variables de la función. La clave de la base no (es efímera y de solo
-  escritura). Con el estado local (`infra/terraform.tfstate`, ignorado por git) hay que proteger esa
-  carpeta y su copia de seguridad. Opcional, un backend S3 cifrado: crear un bucket privado con
-  versionado y agregar a `versions.tf`
-
-  ```hcl
-  backend "s3" {
-    bucket       = "<bucket-del-estado>"
-    key          = "clothes/terraform.tfstate"
-    region       = "us-east-1"
-    encrypt      = true
-    use_lockfile = true
-  }
-  ```
-
-  y correr `terraform -chdir=infra init -migrate-state`.
+  escritura). Por eso vive en S3 (ver «Estado remoto»), nunca en el repositorio.
 - **Secreto de origen:** la URL de la función es pública; sin la cabecera `x-origin-verify` responde 403
   (también `/health`), así que no se salta el filtro de IP. Para rotarlo, subir
   `TF_VAR_origin_verify_secret_version` y aplicar: CloudFront y la función cambian en el mismo apply,
