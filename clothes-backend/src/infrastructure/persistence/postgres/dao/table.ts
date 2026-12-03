@@ -1,8 +1,12 @@
 import { idList, type Bindings, type TablePort } from '../../shared/dao-ports/table';
 import type { PostgresDatabase } from '../postgres-database';
 
-/** Lista de ids como parámetro (`idList`): `id IN (SELECT jsonb_array_elements_text(…))` */
-export const ID_LIST = 'SELECT jsonb_array_elements_text(CAST(:ids AS jsonb))';
+/**
+ * Lista de ids como parámetro (`idList`): `id IN (SELECT jsonb_array_elements_text(…))`.
+ * El parámetro pasa por `text`: con `CAST(:ids AS jsonb)` Postgres lo infiere `jsonb` y `Bun.sql`
+ * vuelve a codificar el texto como JSON, así que llegaría un string y no la lista.
+ */
+export const ID_LIST = 'SELECT jsonb_array_elements_text(CAST(CAST(:ids AS text) AS jsonb))';
 
 /**
  * SQL de escritura y de lectura por id de una tabla con `id`, `created_at` y
