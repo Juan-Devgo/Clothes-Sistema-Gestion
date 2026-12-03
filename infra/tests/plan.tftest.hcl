@@ -116,7 +116,7 @@ run "plan_completo" {
         POSTGRES_CLIENT         = "data-api"
         STORAGE                 = "s3"
         RUN_MIGRATIONS_ON_START = "false"
-        SMTP_HOST               = "email-smtp.us-east-1.amazonaws.com"
+        SMTP_HOST               = "email-smtp.us-east-2.amazonaws.com"
         SMTP_PORT               = "587"
         SMTP_FROM               = "Clothes <no-reply@example.com>"
         ADMIN_EMAIL             = "admin@example.com"
@@ -233,4 +233,41 @@ run "prefijo_de_fotos_invalido" {
   }
 
   expect_failures = [var.photos_prefix]
+}
+
+run "sin_recursos_de_pruebas" {
+  command = plan
+
+  assert {
+    condition     = length(aws_rds_cluster.test_db) == 0 && length(aws_s3_bucket.test) == 0 && output.test_bucket == null
+    error_message = "Sin create_test_resources no se crea nada de pruebas."
+  }
+}
+
+run "recursos_de_pruebas" {
+  command = plan
+
+  variables {
+    create_test_resources = true
+  }
+
+  assert {
+    condition     = !aws_rds_cluster.test_db[0].deletion_protection && aws_rds_cluster.test_db[0].skip_final_snapshot
+    error_message = "El Aurora de pruebas no debe tener protecciones."
+  }
+
+  assert {
+    condition     = aws_rds_cluster.test_db[0].enable_http_endpoint && aws_rds_cluster.test_db[0].database_name == "clothes_test"
+    error_message = "El Aurora de pruebas necesita la Data API y su propia base."
+  }
+
+  assert {
+    condition     = aws_s3_bucket.test[0].force_destroy && aws_secretsmanager_secret.test_db[0].recovery_window_in_days == 0
+    error_message = "El bucket y el secreto de pruebas deben borrarse sin pasos previos."
+  }
+
+  assert {
+    condition     = aws_rds_cluster.db.deletion_protection && !aws_s3_bucket.this["photos"].force_destroy
+    error_message = "Producción conserva sus protecciones."
+  }
 }

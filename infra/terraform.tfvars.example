@@ -1,7 +1,7 @@
 # Copiar a terraform.tfvars (ignorado por git) como alternativa a TF_VAR_* en .env.
 # Valores de ejemplo: reemplazarlos. Las variables omitidas toman su valor por defecto.
 
-aws_region = "us-east-1"
+aws_region = "us-east-2"
 app_name   = "clothes"
 
 # IP exactas o rangos CIDR, IPv4 o IPv6
@@ -18,3 +18,6 @@ smtp_from    = "Clothes <no-reply@example.com>"
 aurora_max_capacity = 2
 deletion_protection = true
 force_destroy       = false
+
+# Aurora y bucket de pruebas, sin protecciones
+# create_test_resources = true

@@ -1,6 +1,6 @@
 # infra
 
-Infraestructura de clothes en AWS con Terraform, en una sola región (`us-east-1` por defecto):
+Infraestructura de clothes en AWS con Terraform, en una sola región (`us-east-2` por defecto):
 
 ```
 navegador (IP permitida) ──► CloudFront ──┬─► S3 frontend (privado, OAC)        comportamiento por defecto
@@ -32,7 +32,7 @@ Lambda (Bun, provided.al2023, arm64) ──► Aurora Serverless v2 PostgreSQL (
 - Credenciales de AWS en la CLI (`AWS_PROFILE`, SSO…) con permisos para crear lo anterior.
 - La VPC por defecto en la región (la base usa sus subredes; si se borró:
   `aws ec2 create-default-vpc`).
-- Una región con SES y Data API para Aurora PostgreSQL (us-east-1 las tiene).
+- Una región con SES y Data API para Aurora PostgreSQL (us-east-2 las tiene).
 
 ## Variables
 
@@ -46,7 +46,7 @@ Para usar `terraform` a mano: `set -a; source infra/.env; set +a`.
 | `TF_VAR_admin_email` | **obligatoria** | `ADMIN_EMAIL`: recibe los códigos de registro |
 | `TF_VAR_ses_identity` | **obligatoria** | Dominio (`example.com`) o correo (`no-reply@example.com`) de SES |
 | `TF_VAR_smtp_from` | **obligatoria** | `SMTP_FROM`: `"Clothes <no-reply@example.com>"`, de la identidad anterior |
-| `TF_VAR_aws_region` | `us-east-1` | Región |
+| `TF_VAR_aws_region` | `us-east-2` | Región |
 | `TF_VAR_app_name` | `clothes` | Prefijo de los nombres |
 | `TF_VAR_enable_ipv6` | `false` | IPv6 en CloudFront (ver «Cambiar las IP permitidas») |
 | `TF_VAR_session_ttl_hours` | (168) | `SESSION_TTL_HOURS` |
@@ -64,6 +64,7 @@ Para usar `terraform` a mano: `set -a; source infra/.env; set +a`.
 | `TF_VAR_force_destroy` | `false` | `destroy` borra los buckets con su contenido |
 | `TF_VAR_price_class` | `PriceClass_100` | Clase de precio de CloudFront |
 | `TF_VAR_access_log_retention_days` | `30` | Días de registros de acceso de S3 y CloudFront |
+| `TF_VAR_create_test_resources` | `false` | Aurora y bucket para las pruebas del backend, sin protecciones (ver «Recursos de pruebas») |
 
 Una variable vacía (`TF_VAR_x=`) no vale para Terraform en números y booleanos: en `.env` se dejan
 comentadas las que no se usan (`deploy.sh` además ignora las vacías).
@@ -168,6 +169,24 @@ función.
 - Buckets privados, cifrados (SSE-S3), solo HTTPS y con registro de accesos en el bucket de registros
   (que se borran a los `access_log_retention_days`). El frontend solo lo lee esta distribución (OAC).
 - La base no admite conexiones de red (grupo de seguridad sin reglas); solo la Data API con IAM.
+
+## Recursos de pruebas
+
+Con `TF_VAR_create_test_resources=true` se crean, aparte de producción, un clúster Aurora
+`<app_name>-test-db` (base `<app_name>_test`, máx. 1 ACU, se pausa igual) y un bucket `<app_name>-test-…`
+para las pruebas de integración del backend. No tienen protecciones: sin protección contra borrado,
+sin copia final, el secreto se borra en el acto y el bucket se vacía al destruir (sus objetos además
+expiran en 1 día). Sus valores para `clothes-backend/.env`:
+
+```bash
+terraform -chdir=infra output -raw test_aurora_cluster_arn   # AURORA_TEST_RESOURCE_ARN
+terraform -chdir=infra output -raw test_aurora_secret_arn    # AURORA_TEST_SECRET_ARN
+terraform -chdir=infra output -raw test_aurora_database      # AURORA_TEST_DATABASE
+terraform -chdir=infra output -raw test_bucket               # S3_TEST_BUCKET
+```
+
+Para quitarlos sin tocar producción: `create_test_resources=false` y `infra/deploy.sh apply`. Cuestan
+casi nada pausados (almacenamiento y ~0,40 USD/mes del secreto).
 
 ## Pruebas (sin AWS)
 

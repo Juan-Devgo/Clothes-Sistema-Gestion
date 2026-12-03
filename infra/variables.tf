@@ -249,3 +249,11 @@ variable "access_log_retention_days" {
     error_message = "Debe ser al menos 1."
   }
 }
+
+# ─── Pruebas ────────────────────────────────────────────────────────────────
+
+variable "create_test_resources" {
+  description = "Crea un Aurora y un bucket para las pruebas de integración del backend (AURORA_TEST_*, S3_TEST_BUCKET), sin protección contra borrado."
+  type        = bool
+  default     = false
+}

@@ -75,3 +75,25 @@ output "aws_region" {
   description = "Región del despliegue."
   value       = var.aws_region
 }
+
+# ─── Pruebas (null sin create_test_resources) ───────────────────────────────
+
+output "test_aurora_cluster_arn" {
+  description = "AURORA_TEST_RESOURCE_ARN del backend."
+  value       = one(aws_rds_cluster.test_db[*].arn)
+}
+
+output "test_aurora_secret_arn" {
+  description = "AURORA_TEST_SECRET_ARN del backend."
+  value       = one(aws_secretsmanager_secret.test_db[*].arn)
+}
+
+output "test_aurora_database" {
+  description = "AURORA_TEST_DATABASE del backend."
+  value       = one(aws_rds_cluster.test_db[*].database_name)
+}
+
+output "test_bucket" {
+  description = "S3_TEST_BUCKET del backend."
+  value       = one(aws_s3_bucket.test[*].id)
+}

@@ -4,7 +4,7 @@
 
 locals {
   buckets = {
-    frontend  = "Frontend (SPA) que sirve CloudFront"
+    frontend  = "Frontend SPA que sirve CloudFront"
     photos    = "Fotos de productos"
     artifacts = "Zip de la función Lambda"
     logs      = "Registros de acceso de S3 y CloudFront"
