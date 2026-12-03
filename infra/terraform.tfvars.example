@@ -15,6 +15,9 @@ smtp_from    = "Clothes <no-reply@example.com>"
 # session_ttl_hours = 168
 # photos_prefix     = "fotos"
 
+# Dominios propios (DNS externo, ver README.md)
+# domain_names = ["www.example.com"]
+
 aurora_max_capacity = 2
 deletion_protection = true
 force_destroy       = false

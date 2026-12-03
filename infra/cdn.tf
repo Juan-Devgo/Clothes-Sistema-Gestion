@@ -81,6 +81,7 @@ resource "aws_cloudfront_distribution" "site" {
   http_version        = "http2and3"
   price_class         = var.price_class
   default_root_object = "index.html"
+  aliases             = var.domain_names
 
   origin {
     origin_id                = local.frontend_origin_id
@@ -154,9 +155,12 @@ resource "aws_cloudfront_distribution" "site" {
     }
   }
 
-  # Dominio *.cloudfront.net con su certificado
+  # Sin domain_names: *.cloudfront.net con su certificado. Con ellos: el de ACM (domain.tf), por SNI
   viewer_certificate {
-    cloudfront_default_certificate = true
+    cloudfront_default_certificate = !local.custom_domain
+    acm_certificate_arn            = local.custom_domain ? aws_acm_certificate_validation.site[0].certificate_arn : null
+    ssl_support_method             = local.custom_domain ? "sni-only" : null
+    minimum_protocol_version       = local.custom_domain ? "TLSv1.2_2021" : null
   }
 
   depends_on = [aws_s3_bucket_ownership_controls.this]

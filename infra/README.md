@@ -62,6 +62,7 @@ Para usar `terraform` a mano: `set -a; source infra/.env; set +a`.
 | `TF_VAR_deletion_protection` | `true` | Protección contra borrado de la base |
 | `TF_VAR_skip_final_snapshot` | `false` | Sin copia final al borrar la base |
 | `TF_VAR_force_destroy` | `false` | `destroy` borra los buckets con su contenido |
+| `TF_VAR_domain_names` | `[]` | Dominios propios de CloudFront (ver «Dominio propio») |
 | `TF_VAR_price_class` | `PriceClass_100` | Clase de precio de CloudFront |
 | `TF_VAR_access_log_retention_days` | `30` | Días de registros de acceso de S3 y CloudFront |
 | `TF_VAR_create_test_resources` | `false` | Aurora y bucket para las pruebas del backend, sin protecciones (ver «Recursos de pruebas») |
@@ -112,6 +113,21 @@ de la CloudFront Function en uno o dos minutos. Acepta IP exactas y rangos CIDR,
   propia. Con `true`, un navegador con IPv6 entra por IPv6: hay que agregar el prefijo propio (suele ser
   un `/56` o `/64` que el proveedor puede cambiar) o recibirá 403.
 - Una IP residencial suele cambiar: si de pronto todo da 403, revisar la IP actual.
+
+## Dominio propio
+
+Con `TF_VAR_domain_names='["www.example.com"]'` la distribución responde también en esos dominios, con
+un certificado de ACM en `us-east-1` (gratis) validado por DNS. El DNS es externo, así que dos CNAME se
+crean a mano:
+
+1. `infra/deploy.sh apply`: crea el certificado y **espera** su validación (hasta 2 h). Mientras
+   espera, crear el CNAME de validación; sale en
+   `aws acm describe-certificate --region us-east-1 --certificate-arn <arn> --query 'Certificate.DomainValidationOptions[].ResourceRecord'`
+   (y después en `terraform output acm_validation_records`). Dejarlo creado: ACM lo usa para renovar.
+2. Al terminar, crear el CNAME de cada dominio hacia CloudFront: `terraform output domain_cname_records`.
+
+La raíz del dominio (`example.com`) no admite CNAME: hace falta un DNS con ALIAS (p. ej. Route 53) o
+una redirección web del proveedor hacia `www`. El filtro de IP aplica igual en todos los dominios.
 
 ## Costos (aproximados)
 

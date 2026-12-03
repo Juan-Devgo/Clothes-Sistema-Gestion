@@ -228,6 +228,22 @@ variable "force_destroy" {
   default     = false
 }
 
+variable "domain_names" {
+  description = "Dominios propios de la distribución (p. ej. [\"www.example.com\"]). Su DNS es externo: se crean a mano el CNAME de validación del certificado y el CNAME hacia CloudFront (ver salidas)."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for d in var.domain_names : can(regex("^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,}$", d))])
+    error_message = "Cada dominio debe ser un nombre en minúsculas, sin protocolo ni barra (p. ej. www.example.com)."
+  }
+
+  validation {
+    condition     = length(distinct(var.domain_names)) == length(var.domain_names)
+    error_message = "No repetir dominios."
+  }
+}
+
 variable "price_class" {
   description = "Clase de precio de CloudFront: PriceClass_100 (América y Europa, la más barata), PriceClass_200 o PriceClass_All."
   type        = string

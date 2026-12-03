@@ -2,6 +2,10 @@
 # no hacen falta credenciales. `terraform test` (ver README.md).
 
 mock_provider "aws" {
+  alias = "us_east_1"
+}
+
+mock_provider "aws" {
   mock_data "aws_caller_identity" {
     defaults = {
       account_id = "123456789012"
@@ -270,4 +274,42 @@ run "recursos_de_pruebas" {
     condition     = aws_rds_cluster.db.deletion_protection && !aws_s3_bucket.this["photos"].force_destroy
     error_message = "Producción conserva sus protecciones."
   }
+}
+
+run "dominio_propio" {
+  command = plan
+
+  variables {
+    domain_names = ["www.example.com", "app.example.com"]
+  }
+
+  assert {
+    condition     = toset(aws_cloudfront_distribution.site.aliases) == toset(["www.example.com", "app.example.com"])
+    error_message = "Los dominios propios deben ser alias de la distribución."
+  }
+
+  assert {
+    condition     = aws_acm_certificate.site[0].domain_name == "www.example.com" && toset(aws_acm_certificate.site[0].subject_alternative_names) == toset(["app.example.com"]) && aws_acm_certificate.site[0].validation_method == "DNS"
+    error_message = "El certificado cubre los dominios y se valida por DNS."
+  }
+
+  assert {
+    condition     = !aws_cloudfront_distribution.site.viewer_certificate[0].cloudfront_default_certificate && aws_cloudfront_distribution.site.viewer_certificate[0].ssl_support_method == "sni-only"
+    error_message = "Con dominios propios se usa el certificado de ACM por SNI."
+  }
+
+  assert {
+    condition     = output.app_urls == ["https://www.example.com", "https://app.example.com"]
+    error_message = "Una URL por dominio."
+  }
+}
+
+run "dominio_invalido" {
+  command = plan
+
+  variables {
+    domain_names = ["https://www.example.com/"]
+  }
+
+  expect_failures = [var.domain_names]
 }

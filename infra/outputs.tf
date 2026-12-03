@@ -3,6 +3,24 @@ output "cloudfront_url" {
   value       = "https://${aws_cloudfront_distribution.site.domain_name}"
 }
 
+output "app_urls" {
+  description = "URL de la aplicación en cada dominio propio (vacío sin domain_names)."
+  value       = [for d in var.domain_names : "https://${d}"]
+}
+
+output "domain_cname_records" {
+  description = "CNAME a crear en el DNS de cada dominio propio para que apunte a CloudFront."
+  value       = [for d in var.domain_names : "${d} CNAME ${aws_cloudfront_distribution.site.domain_name}"]
+}
+
+output "acm_validation_records" {
+  description = "CNAME a crear en el DNS para validar el certificado de los dominios propios."
+  value = local.custom_domain ? [
+    for o in aws_acm_certificate.site[0].domain_validation_options :
+    "${o.resource_record_name} CNAME ${o.resource_record_value}"
+  ] : []
+}
+
 output "cloudfront_distribution_id" {
   description = "Id de la distribución (para invalidar la caché)."
   value       = aws_cloudfront_distribution.site.id
