@@ -1,4 +1,4 @@
-import { contentTypeOf, detectImage, MAX_PHOTO_BYTES, type PhotoStorage } from '@/domain/product/photo';
+import { contentTypeOf, detectImage, MAX_PHOTO_BYTES, MAX_PHOTO_MEGABYTES, type PhotoStorage } from '@/domain/product/photo';
 import type { Product, ProductView } from '@/domain/product/product';
 import type { ProductRepository } from '@/domain/product/product-repository';
 import { ExternalServiceError, NotFoundError, ValidationError } from '@/domain/shared/errors';
@@ -10,18 +10,23 @@ export const productNotFound = () => new NotFoundError('Producto no encontrado.'
 const module = (products: ProductRepository) => ({ repository: products, notFound: productNotFound });
 
 /**
- * Borra archivos sin esperar: si falla, el archivo queda huérfano pero el
- * usuario ya tiene su respuesta. Se registra para limpiarlo a mano.
+ * Borra archivos sin fallar: si uno no se borra, queda huérfano pero el
+ * usuario ya tiene su respuesta. Se registra para limpiarlo a mano. Se espera
+ * a que terminen: en Lambda el proceso se congela al responder y un borrado
+ * en vuelo quedaría colgado.
  */
-export function discardPhotos(photos: PhotoStorage, keys: (string | null)[]): void {
-  for (const key of keys) {
-    if (key === null) continue;
-    photos.delete(key).catch((error: unknown) => console.error(`No se pudo borrar la foto ${key}`, error));
-  }
+export async function discardPhotos(photos: PhotoStorage, keys: (string | null)[]): Promise<void> {
+  await Promise.all(
+    keys
+      .filter((key) => key !== null)
+      .map((key) =>
+        photos.delete(key).catch((error: unknown) => console.error(`No se pudo borrar la foto ${key}`, error)),
+      ),
+  );
 }
 
 function checkImage(bytes: Uint8Array) {
-  if (bytes.length > MAX_PHOTO_BYTES) throw new ValidationError({ photo: ['La imagen no debe superar los 5MB'] });
+  if (bytes.length > MAX_PHOTO_BYTES) throw new ValidationError({ photo: [`La imagen no debe superar los ${MAX_PHOTO_MEGABYTES}MB`] });
   const kind = detectImage(bytes);
   if (!kind) throw new ValidationError({ photo: ['El archivo debe ser una imagen (jpg, png, webp, etc.)'] });
   return kind;
@@ -41,7 +46,7 @@ export class SetProductPhoto {
 
   async execute(productId: string, bytes: Uint8Array): Promise<ProductView> {
     const kind = checkImage(bytes);
-    entityOf(module(this.products), productId);
+    await entityOf(module(this.products), productId);
 
     const key = `${productId}-${this.ids.next()}.${kind.extension}`;
     try {
@@ -53,14 +58,14 @@ export class SetProductPhoto {
     // El producto se vuelve a leer: pudo cambiar (o borrarse) mientras se escribía el archivo
     let previous: Product;
     try {
-      previous = entityOf(module(this.products), productId);
-      this.products.save(previous.withPhoto(key, this.clock.now()));
+      previous = await entityOf(module(this.products), productId);
+      await this.products.save(previous.withPhoto(key, this.clock.now()));
     } catch (error) {
-      discardPhotos(this.photos, [key]);
+      await discardPhotos(this.photos, [key]);
       throw error;
     }
 
-    discardPhotos(this.photos, [previous.photoKey]);
+    await discardPhotos(this.photos, [previous.photoKey]);
     return viewOf(module(this.products), productId);
   }
 }
@@ -72,10 +77,10 @@ export class RemoveProductPhoto {
     private readonly clock: Clock,
   ) {}
 
-  execute(productId: string): ProductView {
-    const product = entityOf(module(this.products), productId);
-    this.products.save(product.withPhoto(null, this.clock.now()));
-    discardPhotos(this.photos, [product.photoKey]);
+  async execute(productId: string): Promise<ProductView> {
+    const product = await entityOf(module(this.products), productId);
+    await this.products.save(product.withPhoto(null, this.clock.now()));
+    await discardPhotos(this.photos, [product.photoKey]);
     return viewOf(module(this.products), productId);
   }
 }
@@ -92,7 +97,7 @@ export class GetProductPhoto {
   ) {}
 
   async execute(productId: string): Promise<PhotoFile> {
-    const { photoKey } = entityOf(module(this.products), productId);
+    const { photoKey } = await entityOf(module(this.products), productId);
     const bytes = photoKey === null ? null : await this.photos.read(photoKey);
     if (photoKey === null || bytes === null) throw new NotFoundError('El producto no tiene foto.');
     return { bytes, contentType: contentTypeOf(photoKey) };

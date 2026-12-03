@@ -1,16 +1,15 @@
 import type { Database } from 'bun:sqlite';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
-const MIGRATIONS_DIR = join(import.meta.dir, 'migrations');
+import type { Migration } from '../shared/migration';
+import { SQLITE_MIGRATIONS } from './migrations';
 
 /**
- * Aplica en orden los `.sql` de `migrations/` que todavía no se aplicaron.
- * Cada archivo corre en su propia transacción: si falla, no queda a medias.
+ * Aplica en orden las migraciones (por defecto, las de `migrations/`,
+ * incrustadas en el código) que todavía no se aplicaron. Cada una corre en su
+ * propia transacción: si falla, no queda a medias.
  *
- * Devuelve los nombres de los archivos aplicados en esta llamada.
+ * Devuelve los nombres de las migraciones aplicadas en esta llamada.
  */
-export function migrate(db: Database, directory = MIGRATIONS_DIR): string[] {
+export function migrate(db: Database, migrations: readonly Migration[] = SQLITE_MIGRATIONS): string[] {
   db.run(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
       name       TEXT PRIMARY KEY,
@@ -25,22 +24,17 @@ export function migrate(db: Database, directory = MIGRATIONS_DIR): string[] {
       .map((row) => row.name),
   );
 
-  const pending = readdirSync(directory)
-    .filter((file) => file.endsWith('.sql') && !applied.has(file))
-    // Prefijo numérico de ancho fijo (`0001_`): el orden alfabético es el de aplicación.
-    .sort((a, b) => a.localeCompare(b));
+  const pending = migrations.filter((migration) => !applied.has(migration.name));
 
-  for (const file of pending) {
-    const sql = readFileSync(join(directory, file), 'utf8');
-
+  for (const migration of pending) {
     db.transaction(() => {
-      db.run(sql);
+      db.run(migration.sql);
       db.run('INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)', [
-        file,
+        migration.name,
         new Date().toISOString(),
       ]);
     })();
   }
 
-  return pending;
+  return pending.map((migration) => migration.name);
 }

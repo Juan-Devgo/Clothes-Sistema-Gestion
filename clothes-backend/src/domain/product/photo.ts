@@ -4,7 +4,13 @@
  * el cliente no basta para aceptar un archivo.
  */
 
-export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+/**
+ * Tamaño máximo de una foto. En Lambda (URL de función) la petición y la
+ * respuesta no pasan de 6 MB y una foto viaja en base64 (4/3 de su tamaño):
+ * 4 MB son unos 5,6 MB en base64, con margen para cabeceras.
+ */
+export const MAX_PHOTO_MEGABYTES = 4;
+export const MAX_PHOTO_BYTES = MAX_PHOTO_MEGABYTES * 1024 * 1024;
 
 export interface ImageKind {
   extension: 'jpg' | 'png' | 'gif' | 'webp';

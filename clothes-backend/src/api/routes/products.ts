@@ -1,7 +1,7 @@
 import type { Context } from 'hono';
 import * as z from 'zod';
 import type { Container } from '@/container';
-import { MAX_PHOTO_BYTES } from '@/domain/product/photo';
+import { MAX_PHOTO_BYTES, MAX_PHOTO_MEGABYTES } from '@/domain/product/photo';
 import { PRODUCT_LIST } from '@/domain/product/product';
 import { ValidationError } from '@/domain/shared/errors';
 import { UnsupportedMediaTypeError } from '../http-errors';
@@ -17,7 +17,7 @@ const createBody = z.object({
   subcategoryCode: shape.text.nullish(),
 });
 
-const TOO_BIG = new ValidationError({ photo: ['La imagen no debe superar los 5MB'] });
+const TOO_BIG = new ValidationError({ photo: [`La imagen no debe superar los ${MAX_PHOTO_MEGABYTES}MB`] });
 
 /**
  * La foto llega como el cuerpo crudo con `Content-Type: image/*`. Un formulario
@@ -44,11 +44,11 @@ export function productRoutes(products: Container['products']) {
     bulk: products,
     extra: (app) => {
       app
-        .get('/options', (c) => c.json({ data: products.options.execute(c.req.query('date')) }))
-        .get('/categories', (c) => c.json({ data: products.categories.execute() }))
-        .get('/subcategories', (c) => c.json({ data: products.subcategories.execute() }))
-        .post('/:id/retire', (c) => c.json({ data: products.retire.execute(c.req.param('id')) }))
-        .post('/:id/reactivate', (c) => c.json({ data: products.reactivate.execute(c.req.param('id')) }))
+        .get('/options', async (c) => c.json({ data: await products.options.execute(c.req.query('date')) }))
+        .get('/categories', async (c) => c.json({ data: await products.categories.execute() }))
+        .get('/subcategories', async (c) => c.json({ data: await products.subcategories.execute() }))
+        .post('/:id/retire', async (c) => c.json({ data: await products.retire.execute(c.req.param('id')) }))
+        .post('/:id/reactivate', async (c) => c.json({ data: await products.reactivate.execute(c.req.param('id')) }))
         .get('/:id/photo', async (c) => {
           const photo = await products.getPhoto.execute(c.req.param('id'));
           return c.body(photo.bytes, 200, {
@@ -63,7 +63,7 @@ export function productRoutes(products: Container['products']) {
           const bytes = await readPhoto(c);
           return c.json({ data: await products.setPhoto.execute(c.req.param('id'), bytes) });
         })
-        .delete('/:id/photo', (c) => c.json({ data: products.removePhoto.execute(c.req.param('id')) }));
+        .delete('/:id/photo', async (c) => c.json({ data: await products.removePhoto.execute(c.req.param('id')) }));
     },
   });
 }
