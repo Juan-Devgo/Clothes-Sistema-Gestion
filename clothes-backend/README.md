@@ -7,7 +7,8 @@ bun install
 bun run dev          # API en http://localhost:3001 (aplica migraciones al arrancar)
 bun test             # tests
 bun run typecheck
-bun run db:migrate   # solo migraciones
+bun run db:migrate   # solo migraciones (SQLite o Postgres, según PERSISTENCE)
+bun run build:lambda # ejecutable para AWS Lambda (ver abajo)
 ```
 
 Variables (`.env`, ver `.env.example`):
@@ -24,10 +25,40 @@ Variables (`.env`, ver `.env.example`):
 | `SMTP_PORT` | `465` | Puerto SMTP (1–65535) |
 | `SMTP_SECURE` | `true` solo en el puerto 465 | TLS directo; con `false` se usa STARTTLS. En 465 debe ser `true` y en 25 y 587 `false` |
 | `SMTP_USERNAME`, `SMTP_PASSWORD` | — | Credenciales SMTP, si el servidor las pide. Van juntas |
+| `RUN_MIGRATIONS_ON_START` | `true` | Aplicar las migraciones al arrancar. En Lambda, `false` |
+| `ORIGIN_VERIFY_HEADER` | `x-origin-verify` | Cabecera secreta que agrega CloudFront |
+| `ORIGIN_VERIFY_SECRET` | — | Su valor (≥ 32 caracteres). Sin ella no se verifica; obligatoria en Lambda |
+
+La persistencia (`PERSISTENCE`, Postgres/Aurora) y las fotos en S3 (`STORAGE`) se describen en `.env.example`.
 
 Una variable vacía (`VAR=`) cuenta como no definida. Si alguna es inválida, el servidor no arranca y dice cuál.
 
 En producción (`NODE_ENV=production`) la cookie de sesión se marca `Secure`.
+
+## Despliegue en AWS Lambda
+
+La infraestructura (Terraform) y el script de despliegue están en [`../infra`](../infra/README.md).
+CloudFront sirve el frontend (S3) y manda `/api/*` y `/health` a la URL de la función. La función usa
+un runtime propio (`provided.al2023`, arm64): Bun no es un runtime administrado de Lambda, así que
+`bun run build:lambda` compila la API con Bun incluido en un solo ejecutable `bootstrap` que habla con
+la Runtime API de Lambda (`src/lambda/`).
+
+```bash
+bun run build:lambda                       # dist/lambda/clothes-backend-lambda-arm64.zip
+bun run build:lambda -- --arch=x64         # para probar en una máquina x86
+bun run smoke:lambda                       # prueba de humo sin AWS (Runtime API falsa)
+bun run smoke:lambda -- --binary=dist/lambda/arm64/bootstrap \
+  --docker=public.ecr.aws/amazonlinux/amazonlinux:2023-minimal   # arm64 en Amazon Linux 2023
+```
+
+- Variables de la función: `NODE_ENV=production`, `PERSISTENCE=postgres`, `POSTGRES_CLIENT=data-api`,
+  `AURORA_*`, `STORAGE=s3`, `S3_BUCKET`, `RUN_MIGRATIONS_ON_START=false`, `ORIGIN_VERIFY_SECRET`,
+  `ADMIN_EMAIL` y `SMTP_*` (SES por el puerto 587). Las credenciales de AWS y `AWS_REGION` las pone Lambda.
+- Migraciones: `aws lambda invoke --function-name <función> --payload '{"action":"migrate"}' --cli-binary-format raw-in-base64-out salida.json`
+  aplica las del código desplegado con el rol de la función; o `bun run db:migrate` desde una máquina
+  con las mismas variables y credenciales.
+- Las fotos admiten hasta 4 MB: la URL de la función limita petición y respuesta a 6 MB y la foto
+  viaja en base64.
 
 ## Migración desde Strapi
 

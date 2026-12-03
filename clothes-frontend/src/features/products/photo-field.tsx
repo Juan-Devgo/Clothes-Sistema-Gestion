@@ -2,7 +2,7 @@ import { useContext, useEffect, useMemo, useRef, useState, type ChangeEvent } fr
 import { BulkFieldsContext } from '@/components/form/fields';
 import { CameraIcon, ImageIcon, RemoveIcon } from '@/components/icons';
 import { FormError } from '@/components/ui/form-error';
-import { MAX_PHOTO_BYTES } from './api';
+import { MAX_PHOTO_BYTES, MAX_PHOTO_MEGABYTES } from './api';
 import { CameraModal } from './camera-modal';
 
 /** Qué hacer con la foto al guardar */
@@ -21,7 +21,7 @@ interface PhotoFieldProps {
 
 function checkPhoto(file: File): string | null {
   if (!file.type.startsWith('image/')) return 'El archivo debe ser una imagen (JPG, PNG, WebP).';
-  if (file.size >= MAX_PHOTO_BYTES) return 'La imagen no debe superar los 5MB.';
+  if (file.size > MAX_PHOTO_BYTES) return `La imagen no debe superar los ${MAX_PHOTO_MEGABYTES}MB`;
   return null;
 }
 
@@ -86,7 +86,7 @@ export function PhotoField({ currentUrl, alt, value, onChange, errors }: PhotoFi
               Quitar foto
             </button>
           )}
-          <p className="w-full text-xs text-gray-400">JPG, PNG o WebP. Máximo 5MB.</p>
+          <p className="w-full text-xs text-gray-400">JPG, PNG o WebP. Máximo {MAX_PHOTO_MEGABYTES}MB.</p>
         </div>
       </div>
       {error && <FormError errors={[error]} />}

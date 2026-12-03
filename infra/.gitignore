@@ -1,0 +1,22 @@
+# Terraform: proveedores, estado (contiene secretos) y variables locales
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfvars.json
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
+# Variables de entorno con valores reales
+.env
+
+# agentes
+.claude
+.agents

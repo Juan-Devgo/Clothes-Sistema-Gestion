@@ -124,7 +124,7 @@ describe('productos', () => {
     expect(await screen.findByText('¡Producto creado exitosamente!')).toBeDefined();
   });
 
-  test('una foto de más de 5MB se rechaza sin llamar a la API', async () => {
+  test('una foto de más de 4MB se rechaza sin llamar a la API', async () => {
     stubObjectUrls();
     api = fakeApi(base);
     const user = userEvent.setup();
@@ -132,8 +132,8 @@ describe('productos', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Crear Nuevo' }));
     const form = dialogNamed('Nuevo Producto');
-    await user.upload(within(form).getByLabelText('Foto del producto'), png(5 * 1024 * 1024));
-    expect(within(form).getByText('La imagen no debe superar los 5MB.')).toBeDefined();
+    await user.upload(within(form).getByLabelText('Foto del producto'), png(4 * 1024 * 1024 + 1));
+    expect(within(form).getByText('La imagen no debe superar los 4MB')).toBeDefined();
     expect(within(form).queryByAltText('Vista previa')).toBeNull();
   });
 

@@ -57,7 +57,9 @@ export interface Subcategory extends Labeled {
 }
 
 const MINOR_PER_MAJOR = 100;
-export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+/** Igual que el backend: la URL de la función Lambda limita la petición a 6 MB y la foto viaja en base64 */
+export const MAX_PHOTO_MEGABYTES = 4;
+export const MAX_PHOTO_BYTES = MAX_PHOTO_MEGABYTES * 1024 * 1024;
 
 const base = resourceApi<Product, ProductInput>('/products');
 const one = (id: string) => `/products/${encodeURIComponent(id)}`;

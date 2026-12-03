@@ -11,6 +11,10 @@ bun run typecheck
 bun run build
 ```
 
+En AWS el frontend se sirve como archivos estáticos desde S3 detrás de CloudFront, compilado con
+`bun run build.ts --public-path=/` (rutas absolutas: un enlace profundo como `/control-panel/products`
+carga los mismos archivos). Ver [`../infra`](../infra/README.md).
+
 ## Acceso
 
 | Ruta | Página |

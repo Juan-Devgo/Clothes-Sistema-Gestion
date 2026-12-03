@@ -1,0 +1,20 @@
+# Copiar a terraform.tfvars (ignorado por git) como alternativa a TF_VAR_* en .env.
+# Valores de ejemplo: reemplazarlos. Las variables omitidas toman su valor por defecto.
+
+aws_region = "us-east-1"
+app_name   = "clothes"
+
+# IP exactas o rangos CIDR, IPv4 o IPv6
+allowed_ips = ["203.0.113.7"]
+enable_ipv6 = false
+
+admin_email  = "admin@example.com"
+ses_identity = "example.com"
+smtp_from    = "Clothes <no-reply@example.com>"
+
+# session_ttl_hours = 168
+# photos_prefix     = "fotos"
+
+aurora_max_capacity = 2
+deletion_protection = true
+force_destroy       = false
