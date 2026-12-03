@@ -1,18 +1,10 @@
 import type { Database } from 'bun:sqlite';
+import { USER_COLUMNS, type UserDaoPort, type UserRow } from '../../shared/dao-ports/auth';
 
-export interface UserRow {
-  id: string;
-  username: string;
-  email: string;
-  password_hash: string;
-  created_at: string;
-  updated_at: string;
-}
-
-const COLUMNS = 'id, username, email, password_hash, created_at, updated_at';
+const COLUMNS = USER_COLUMNS.join(', ');
 
 /** Acceso a `users`. Solo SQL. El correo compara sin mayúsculas (`COLLATE NOCASE`). */
-export class UserDao {
+export class UserDao implements UserDaoPort {
   constructor(private readonly db: Database) {}
 
   insert(row: UserRow): void {

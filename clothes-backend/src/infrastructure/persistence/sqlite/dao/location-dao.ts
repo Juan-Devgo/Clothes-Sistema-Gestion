@@ -1,21 +1,12 @@
 import type { Database } from 'bun:sqlite';
+import { LOCATION_COLUMNS, type LocationDaoPort, type LocationRow } from '../../shared/dao-ports/location';
 
-/** Fila de `locations`, tal cual está en la base */
-export interface LocationRow {
-  id: string;
-  name: string;
-  label: string;
-  description: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-const COLUMNS = 'id, name, label, description, created_at, updated_at';
+const COLUMNS = LOCATION_COLUMNS.join(', ');
 
 /**
  * Acceso a la tabla `locations`. Solo SQL: no conoce entidades ni reglas.
  */
-export class LocationDao {
+export class LocationDao implements LocationDaoPort {
   constructor(private readonly db: Database) {}
 
   insert(row: LocationRow): void {

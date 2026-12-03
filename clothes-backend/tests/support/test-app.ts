@@ -1,10 +1,14 @@
+import { afterEach, beforeEach } from 'bun:test';
 import type { Hono } from 'hono';
-import { createApp } from '@/api/app';
+import { createApp, type AppOptions } from '@/api/app';
 import { buildContainer } from '@/container';
+import type { Persistence } from '@/infrastructure/persistence/shared/persistence';
+import { createSqlitePersistence } from '@/infrastructure/persistence/sqlite/create-sqlite-persistence';
 import { openDatabase } from '@/infrastructure/persistence/sqlite/database';
 import { migrate } from '@/infrastructure/persistence/sqlite/migrator';
 import { FakeMailer, FakePasswordHasher, FakeRateLimiter } from './auth-fakes';
 import { MemoryPhotoStorage } from './memory-photo-storage';
+import { SQLITE_ENGINE, type TestEngine } from './engines';
 import { FixedClock, SequentialIds } from './fakes';
 
 export interface TestApp {
@@ -13,27 +17,63 @@ export interface TestApp {
   clock: FixedClock;
 }
 
-/** Contenedor completo sobre SQLite en memoria, con dobles para correo, hash y límites */
-export function createTestContainer({ idPrefix = 'id' } = {}) {
-  const db = openDatabase(':memory:');
-  migrate(db);
+/** Contenedor completo sobre una persistencia ya migrada, con dobles para correo, hash, límites y fotos */
+function containerOn(persistence: Persistence, clock: FixedClock, idPrefix: string) {
   const mailer = new FakeMailer();
-  const clock = new FixedClock();
   const photos = new MemoryPhotoStorage();
   const container = buildContainer({
-    db,
+    persistence,
     clock,
     photos,
     ids: new SequentialIds(idPrefix),
     auth: { hasher: new FakePasswordHasher(), mailer, limiter: new FakeRateLimiter(5) },
     config: { adminEmail: 'admin@example.com', sessionTtlMs: 24 * 60 * 60_000 },
   });
-  return { db, mailer, clock, photos, container };
+  return { mailer, clock, photos, container };
 }
 
-export function createTestApp({ idPrefix = 'id', secureCookies = false } = {}): TestApp {
-  const { container, mailer, clock } = createTestContainer({ idPrefix });
-  return { app: createApp(container, { secureCookies }), mailer, clock };
+/**
+ * Contenedor completo sobre una base de prueba nueva del motor (SQLite en
+ * memoria por defecto). `db` sirve para sembrar o mirar con SQL y para cerrarla.
+ */
+export async function createTestContainer({ idPrefix = 'id', engine = SQLITE_ENGINE }: { idPrefix?: string; engine?: TestEngine } = {}) {
+  const clock = new FixedClock();
+  const db = await engine.open({ clock });
+  return { db, ...containerOn(db.persistence, clock, idPrefix) };
+}
+
+export type TestContainer = Awaited<ReturnType<typeof createTestContainer>>;
+
+/**
+ * Contenedor nuevo del motor para cada test (se cierra al terminar). Devuelve
+ * cómo leerlo dentro de los tests.
+ */
+export function useTestContainer(engine: TestEngine, { idPrefix = 'id' }: { idPrefix?: string } = {}): () => TestContainer {
+  let current: TestContainer | undefined;
+  beforeEach(async () => {
+    current = await createTestContainer({ idPrefix, engine });
+  });
+  afterEach(async () => {
+    await current?.db.close();
+    current = undefined;
+  });
+  return () => {
+    if (!current) throw new Error('El contenedor de prueba no está abierto');
+    return current;
+  };
+}
+
+/** Lo mismo sobre SQLite en memoria, sin esperar: para la app de los tests de API */
+function createSqliteTestContainer(idPrefix: string) {
+  const db = openDatabase(':memory:');
+  migrate(db);
+  const clock = new FixedClock();
+  return containerOn(createSqlitePersistence({ db, clock }), clock, idPrefix);
+}
+
+export function createTestApp({ idPrefix = 'id', ...options }: { idPrefix?: string } & AppOptions = {}): TestApp {
+  const { container, mailer, clock } = createSqliteTestContainer(idPrefix);
+  return { app: createApp(container, options), mailer, clock };
 }
 
 export const json = (method: string, body: unknown, headers: Record<string, string> = {}) => ({

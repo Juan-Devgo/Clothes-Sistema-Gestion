@@ -1,46 +1,16 @@
 import type { Database } from 'bun:sqlite';
-import type { DiscountType } from '@/domain/pricing/pricing';
-import type { PROMO_LIST } from '@/domain/promo/promo';
-import { ID_LIST, idList, Table } from './table';
+import {
+  PROMO_COLUMNS as COLUMNS,
+  type ProductPromoRow,
+  type PromoDaoPort,
+  type PromoRow,
+  type PromoSearch as Search,
+  type PromoSort as Sort,
+  type PromoViewRow,
+} from '../../shared/dao-ports/product';
+import { idList } from '../../shared/dao-ports/table';
+import { ID_LIST, Table } from './table';
 import { View } from './view';
-
-export interface PromoRow {
-  id: string;
-  name: string;
-  description: string;
-  discount_type: DiscountType;
-  discount_value: number;
-  valid_from: string | null;
-  valid_to: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface PromoViewRow extends PromoRow {
-  /** JSON: ids de los productos, ordenados */
-  product_ids: string;
-  products_count: number;
-}
-
-/** Promoción de un producto, para calcular su precio */
-export interface ProductPromoRow extends PromoRow {
-  product_id: string;
-}
-
-type Search = (typeof PROMO_LIST.searchable)[number];
-type Sort = (typeof PROMO_LIST.sortable)[number];
-
-const COLUMNS = [
-  'id',
-  'name',
-  'description',
-  'discount_type',
-  'discount_value',
-  'valid_from',
-  'valid_to',
-  'created_at',
-  'updated_at',
-] as const satisfies readonly (keyof PromoRow)[];
 
 const PROMO_COLUMNS = COLUMNS.map((column) => `p.${column}`).join(', ');
 
@@ -52,7 +22,7 @@ const VIEW_SQL = `
     FROM promos p`;
 
 /** Acceso a `promos` y a sus productos (`product_promos`). Solo SQL. */
-export class PromoDao {
+export class PromoDao implements PromoDaoPort {
   readonly table: Table<PromoRow>;
   readonly view: View<PromoViewRow, Search, Sort>;
 

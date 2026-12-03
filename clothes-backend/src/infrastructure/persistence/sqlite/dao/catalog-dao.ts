@@ -1,19 +1,8 @@
 import type { Database } from 'bun:sqlite';
-
-export interface CategoryRow {
-  code: string;
-  label: string;
-  description: string;
-}
-
-export interface SubcategoryRow {
-  code: string;
-  category_code: string;
-  label: string;
-}
+import type { CatalogDaoPort, CategoryRow, SubcategoryRow } from '../../shared/dao-ports/product';
 
 /** Acceso a `product_categories` y `product_subcategories`. Solo SQL. */
-export class CatalogDao {
+export class CatalogDao implements CatalogDaoPort {
   constructor(private readonly db: Database) {}
 
   categories(): CategoryRow[] {

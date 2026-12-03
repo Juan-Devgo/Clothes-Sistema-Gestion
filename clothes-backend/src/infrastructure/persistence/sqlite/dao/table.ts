@@ -1,27 +1,19 @@
-import type { Database, SQLQueryBindings } from 'bun:sqlite';
+import type { Database } from 'bun:sqlite';
+import { idList, type Bindings, type Scalar, type TablePort } from '../../shared/dao-ports/table';
 
-type Scalar = Exclude<SQLQueryBindings, Record<string, unknown>>;
-
-/** Parámetros con nombre de una consulta */
-export type Bindings = Record<string, Scalar>;
-
-/** Lista de ids como parámetro: `id IN (SELECT value FROM json_each($ids))` */
+/** Lista de ids como parámetro (`idList`): `id IN (SELECT value FROM json_each($ids))` */
 export const ID_LIST = 'SELECT value FROM json_each($ids)';
-
-export function idList(ids: readonly string[]): string {
-  return JSON.stringify(ids);
-}
 
 /**
  * SQL de escritura y de lectura por id de una tabla con `id`, `created_at` y
  * `updated_at`. Las consultas se arman una sola vez con la lista de columnas.
  */
-export class Table<Row extends { id: string }> {
+export class Table<Row extends { id: string }> implements TablePort<Row> {
   private readonly selectSql: string;
   private readonly upsertSql: string;
 
   /**
-   * @param order `ORDER BY` de `findAll` (orden de exportación)
+   * @param order `ORDER BY` de `findAll` (orden de exportación); desempata por `id`
    */
   constructor(
     private readonly db: Database,
@@ -54,9 +46,9 @@ export class Table<Row extends { id: string }> {
 
   /** Todas, o solo las de `ids` */
   findAll(ids?: readonly string[]): Row[] {
-    if (ids === undefined) return this.db.query<Row, []>(`${this.selectSql} ORDER BY ${this.order}`).all();
+    if (ids === undefined) return this.db.query<Row, []>(`${this.selectSql} ORDER BY ${this.order}, id`).all();
     return this.db
-      .query<Row, { ids: string }>(`${this.selectSql} WHERE id IN (${ID_LIST}) ORDER BY ${this.order}`)
+      .query<Row, { ids: string }>(`${this.selectSql} WHERE id IN (${ID_LIST}) ORDER BY ${this.order}, id`)
       .all({ ids: idList(ids) });
   }
 

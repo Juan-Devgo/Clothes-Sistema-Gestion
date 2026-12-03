@@ -1,20 +1,10 @@
 import type { Database } from 'bun:sqlite';
+import { AUTH_CODE_COLUMNS, type AuthCodeDaoPort, type AuthCodeRow } from '../../shared/dao-ports/auth';
 
-export interface AuthCodeRow {
-  id: string;
-  email: string;
-  purpose: string;
-  code_hash: string;
-  attempts: number;
-  expires_at: string;
-  used_at: string | null;
-  created_at: string;
-}
-
-const COLUMNS = 'id, email, purpose, code_hash, attempts, expires_at, used_at, created_at';
+const COLUMNS = AUTH_CODE_COLUMNS.join(', ');
 
 /** Acceso a `auth_codes`. Solo SQL. */
-export class AuthCodeDao {
+export class AuthCodeDao implements AuthCodeDaoPort {
   constructor(private readonly db: Database) {}
 
   insert(row: AuthCodeRow): void {
@@ -55,5 +45,11 @@ export class AuthCodeDao {
           WHERE email = $email AND purpose = $purpose AND used_at IS NULL`,
       )
       .run({ email, purpose, used_at: usedAt });
+  }
+
+  markUsed(id: string, usedAt: string): number {
+    return this.db
+      .query('UPDATE auth_codes SET used_at = $used_at WHERE id = $id AND used_at IS NULL')
+      .run({ id, used_at: usedAt }).changes;
   }
 }

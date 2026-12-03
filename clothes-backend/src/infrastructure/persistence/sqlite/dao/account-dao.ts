@@ -1,13 +1,8 @@
 import type { Database } from 'bun:sqlite';
-
-export interface NewAccountRow {
-  id: string;
-  customer_id: string;
-  created_at: string;
-}
+import type { AccountDaoPort, NewAccountRow } from '../../shared/dao-ports/customer';
 
 /** Acceso a `accounts`. Solo SQL. */
-export class AccountDao {
+export class AccountDao implements AccountDaoPort {
   constructor(private readonly db: Database) {}
 
   /** Estado `FREE` y moneda `COP` salen de los valores por defecto de la tabla */

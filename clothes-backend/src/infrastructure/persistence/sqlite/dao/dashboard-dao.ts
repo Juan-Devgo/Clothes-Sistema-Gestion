@@ -1,135 +1,52 @@
 import type { Database } from 'bun:sqlite';
 import type { PaymentMethod, SaleState } from '@/domain/catalog/states';
+import type { BucketUnit } from '@/domain/dashboard/dashboard';
+import { BUSINESS_UTC_OFFSET_MINUTES } from '@/domain/shared/dates';
 import type { CurrencyCode } from '@/domain/shared/money';
-import type { AccountRow } from './ledger-dao';
+import type {
+  AccountTotalsRow,
+  AgeRow,
+  BirthdayRow,
+  CategoryCountRow,
+  CodeCountRow,
+  CodeRevenueRow,
+  CustomerTotalsRow,
+  DashboardDaoPort,
+  EventLinksRow,
+  LowStockRow,
+  ProductTotalsRow,
+  PromoExtrasRow,
+  SalesParams,
+  SalesTotalsRow,
+  StateTable,
+  SupplyTotalsRow,
+  TopProductRow,
+  TopSupplierRow,
+  TrendRow,
+  UpcomingRow,
+  ValidityRow,
+  ValidityTable,
+} from '../../shared/dao-ports/dashboard';
+import type { AccountRow } from '../../shared/dao-ports/sale';
+import { SALE_TOTAL_SQL } from '../../shared/views';
 
-/** Límites de la ventana en ISO UTC, comparables como texto con `created_at` */
-export type WindowParams = {
-  start: string;
-  end: string;
-  prevStart: string;
-  prevEnd: string;
-  todayStart: string;
-  weekAgo: string;
-  monthAgo: string;
-};
+/** Patrón de `strftime` de cada cubeta */
+const PATTERNS: Record<BucketUnit, string> = { hour: '%H:00', day: '%Y-%m-%d', month: '%Y-%m' };
+
+/** Modificador de `strftime` que pasa a la hora del negocio, p. ej. `-300 minutes` */
+const OFFSET = `${BUSINESS_UTC_OFFSET_MINUTES} minutes`;
 
 // `type` y no `interface`: bun:sqlite exige una firma de índice
-export type SalesParams = WindowParams & {
-  currency: CurrencyCode;
-  /** Patrón de `strftime` de la cubeta */
-  pattern: string;
-  /** Modificador de `strftime` que pasa a la hora del negocio, p. ej. `-300 minutes` */
-  offset: string;
-};
+type SalesBindings = SalesParams & { pattern: string; offset: string };
 
-export interface SalesTotalsRow {
-  revenue: number;
-  previous_revenue: number;
-  count: number;
-  today_revenue: number;
-  week_revenue: number;
-  month_revenue: number;
+function salesBindings(params: SalesParams): SalesBindings {
+  return { ...params, pattern: PATTERNS[params.unit], offset: OFFSET };
 }
 
-export interface TrendRow {
-  bucket: string;
-  revenue: number;
-  count: number;
-}
-
-export interface TopProductRow {
-  id: string;
-  name: string;
-  category: string | null;
-  quantity: number;
-  revenue: number;
-}
-
-export interface CodeRevenueRow<C extends string> {
-  code: C;
-  revenue: number;
-}
-
-export interface CodeCountRow<C extends string> {
-  code: C;
-  count: number;
-}
-
-export interface CustomerTotalsRow {
-  total: number;
-  new_in_range: number;
-  with_open_account: number;
-  with_events: number;
-}
-
-export interface BirthdayRow {
-  id: string;
-  first_name: string;
-  last_name: string;
-  birthdate: string;
-  age: number;
-}
-
-export interface ProductTotalsRow {
-  total: number;
-  stock_units: number;
-  inventory_value: number;
-  out_of_stock: number;
-}
-
-export interface LowStockRow {
-  id: string;
-  name: string;
-  stock: number;
-  category: string | null;
-}
-
-export interface AccountTotalsRow {
-  payments: number;
-  payments_count: number;
-  products_in_account: number;
-  products_sold: number;
-}
-
-export interface ValidityRow {
-  active: number;
-  expired: number;
-  upcoming: number;
-}
-
-export interface UpcomingRow {
-  id: string;
-  name: string;
-  valid_from: string | null;
-  valid_to: string | null;
-}
-
-export interface PromoExtrasRow {
-  products_covered: number;
-  avg_percentage: number | null;
-  avg_fixed: number | null;
-}
-
-export interface SupplierRow {
-  id: string;
-  name: string;
-  orders_count: number;
-}
-
-export interface SupplyTotalsRow {
-  total_suppliers: number;
-  total_supplies: number;
-  low_stock: number;
-}
-
-// Total de la venta: productos a su precio fijado más el ajuste (igual que `SaleDao`)
+// Total de la venta: productos a su precio fijado más el ajuste (igual que la vista de ventas)
 const SALE_TOTALS = `
   WITH sale_totals AS (
-    SELECT s.id, s.method, s.state, s.created_at,
-           s.adjustment_minor + COALESCE(
-             (SELECT SUM(d.unit_price_minor * d.quantity) FROM product_details d WHERE d.sale_id = s.id), 0
-           ) AS total
+    SELECT s.id, s.method, s.state, s.created_at, ${SALE_TOTAL_SQL} AS total
       FROM sales s
      WHERE s.currency = $currency
   )`;
@@ -146,7 +63,7 @@ const AGE = `CAST(substr($today, 1, 4) AS INTEGER) - CAST(substr(birthdate, 1, 4
              - (substr($today, 6, 5) < substr(birthdate, 6, 5))`;
 
 /** Agregaciones del panel de control. Solo SQL, solo lectura. */
-export class DashboardDao {
+export class DashboardDao implements DashboardDaoPort {
   constructor(private readonly db: Database) {}
 
   salesTotals(params: SalesParams): SalesTotalsRow {
@@ -167,14 +84,14 @@ export class DashboardDao {
 
   trend(params: SalesParams): TrendRow[] {
     return this.db
-      .query<TrendRow, SalesParams>(
+      .query<TrendRow, SalesBindings>(
         `${SALE_TOTALS}
          SELECT strftime($pattern, created_at, $offset) AS bucket, SUM(total) AS revenue, COUNT(*) AS count
            FROM sale_totals
           WHERE ${IN_WINDOW}
           GROUP BY bucket`,
       )
-      .all(params);
+      .all(salesBindings(params));
   }
 
   /** Por unidades vendidas; desempata por ingreso y nombre */
@@ -228,9 +145,9 @@ export class DashboardDao {
   }
 
   /** Edad cumplida a `$today` de cada cliente con fecha de nacimiento, agrupada */
-  ages(today: string): { age: number; count: number }[] {
+  ages(today: string): AgeRow[] {
     return this.db
-      .query<{ age: number; count: number }, { today: string }>(
+      .query<AgeRow, { today: string }>(
         `SELECT age, COUNT(*) AS count
            FROM (SELECT ${AGE} AS age FROM customers WHERE birthdate IS NOT NULL)
           WHERE age >= 0
@@ -264,9 +181,9 @@ export class DashboardDao {
       .get({ currency })!;
   }
 
-  productsByCategory(): { label: string | null; count: number }[] {
+  productsByCategory(): CategoryCountRow[] {
     return this.db
-      .query<{ label: string | null; count: number }, []>(
+      .query<CategoryCountRow, []>(
         `SELECT c.label, COUNT(*) AS count
            FROM products p LEFT JOIN product_categories c ON c.code = p.category_code
           GROUP BY p.category_code
@@ -276,7 +193,7 @@ export class DashboardDao {
   }
 
   /** Conteo por `state` de una tabla con estado */
-  byState<C extends string>(table: 'products' | 'accounts' | 'supplies'): CodeCountRow<C>[] {
+  byState<C extends string>(table: StateTable): CodeCountRow<C>[] {
     return this.db
       .query<CodeCountRow<C>, []>(
         `SELECT state AS code, COUNT(*) AS count FROM ${table} GROUP BY state ORDER BY count DESC, code`,
@@ -308,7 +225,7 @@ export class DashboardDao {
       .get({ currency, start, end })!;
   }
 
-  validity(table: 'promos' | 'events', today: string): ValidityRow {
+  validity(table: ValidityTable, today: string): ValidityRow {
     return this.db
       .query<ValidityRow, { today: string }>(
         `SELECT COUNT(CASE WHEN ${ACTIVE} THEN 1 END) AS active,
@@ -320,7 +237,7 @@ export class DashboardDao {
   }
 
   /** Las que no han terminado; sin inicio cuentan como si arrancaran hoy */
-  upcoming(table: 'promos' | 'events', today: string, limit: number): UpcomingRow[] {
+  upcoming(table: ValidityTable, today: string, limit: number): UpcomingRow[] {
     return this.db
       .query<UpcomingRow, { today: string; limit: number }>(
         `SELECT id, name, valid_from, valid_to FROM ${table}
@@ -346,9 +263,9 @@ export class DashboardDao {
   }
 
   /** Clientes y productos distintos en algún evento */
-  eventLinks(): { customers: number; products: number } {
+  eventLinks(): EventLinksRow {
     return this.db
-      .query<{ customers: number; products: number }, []>(
+      .query<EventLinksRow, []>(
         `SELECT (SELECT COUNT(DISTINCT customer_id) FROM event_customers) AS customers,
                 (SELECT COUNT(DISTINCT product_id) FROM event_products) AS products`,
       )
@@ -356,9 +273,9 @@ export class DashboardDao {
   }
 
   /** Por pedidos de todos sus insumos; desempata por nombre */
-  topSuppliers(limit: number): SupplierRow[] {
+  topSuppliers(limit: number): TopSupplierRow[] {
     return this.db
-      .query<SupplierRow, { limit: number }>(
+      .query<TopSupplierRow, { limit: number }>(
         `SELECT s.id, s.name,
                 (SELECT COUNT(*) FROM orders o JOIN supplies su ON su.id = o.supply_id
                   WHERE su.supplier_id = s.id) AS orders_count

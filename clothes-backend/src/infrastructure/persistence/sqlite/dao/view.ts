@@ -1,6 +1,6 @@
 import type { Database } from 'bun:sqlite';
 import type { ListQuery } from '@/domain/shared/list-query';
-import type { Bindings } from './table';
+import { likePattern, type Bindings, type ViewPort } from '../../shared/dao-ports/table';
 
 export type Direction = 'ASC' | 'DESC';
 
@@ -15,11 +15,6 @@ export interface ViewSpec<F extends string, S extends string> {
   defaultOrder: string;
 }
 
-/** `100%` se busca literal: los comodines de LIKE se escapan */
-function likePattern(search: string): string {
-  return `%${search.replaceAll(/[\\%_]/g, (char) => `\\${char}`)}%`;
-}
-
 /** Solo los parámetros que la consulta usa: con `strict`, sobrar uno es un error */
 function bindingsFor(sql: string, params: Bindings): Bindings {
   return Object.fromEntries(Object.entries(params).filter(([name]) => new RegExp(String.raw`\$${name}\b`).test(sql)));
@@ -29,7 +24,7 @@ function bindingsFor(sql: string, params: Bindings): Bindings {
  * Vista de lectura de un módulo: una consulta con sus relaciones y conteos,
  * filtrable, ordenable y paginable con el contrato común de listados.
  */
-export class View<VRow, F extends string, S extends string> {
+export class View<VRow, F extends string, S extends string> implements ViewPort<VRow, F, S> {
   constructor(
     private readonly db: Database,
     private readonly spec: ViewSpec<F, S>,

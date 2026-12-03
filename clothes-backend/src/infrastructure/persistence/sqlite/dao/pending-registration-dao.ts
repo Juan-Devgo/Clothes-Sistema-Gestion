@@ -1,18 +1,14 @@
 import type { Database } from 'bun:sqlite';
+import {
+  PENDING_REGISTRATION_COLUMNS,
+  type PendingRegistrationDaoPort,
+  type PendingRegistrationRow,
+} from '../../shared/dao-ports/auth';
 
-export interface PendingRegistrationRow {
-  id: string;
-  username: string;
-  email: string;
-  password_hash: string;
-  expires_at: string;
-  created_at: string;
-}
-
-const COLUMNS = 'id, username, email, password_hash, expires_at, created_at';
+const COLUMNS = PENDING_REGISTRATION_COLUMNS.join(', ');
 
 /** Acceso a `pending_registrations`. Solo SQL. */
-export class PendingRegistrationDao {
+export class PendingRegistrationDao implements PendingRegistrationDaoPort {
   constructor(private readonly db: Database) {}
 
   /** Una fila por correo: si ya había una, la reemplaza */

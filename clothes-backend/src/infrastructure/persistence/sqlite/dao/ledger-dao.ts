@@ -1,21 +1,19 @@
 import type { Database } from 'bun:sqlite';
 import type { AccountState, SaleState } from '@/domain/catalog/states';
-import type { CurrencyCode } from '@/domain/shared/money';
-import { DETAIL_COLUMNS, PAYMENT_COLUMNS, type DetailRow, type PaymentRow, type SaleRow } from './sale-dao';
-
-export interface AccountRow {
-  id: string;
-  customer_id: string;
-  state: AccountState;
-  currency: CurrencyCode;
-}
-
-type LedgerSaleRow = Pick<SaleRow, 'id' | 'state' | 'adjustment_minor' | 'currency' | 'created_at'>;
+import {
+  DETAIL_COLUMNS,
+  PAYMENT_COLUMNS,
+  type AccountRow,
+  type DetailRow,
+  type LedgerDaoPort,
+  type LedgerSaleRow,
+  type PaymentRow,
+} from '../../shared/dao-ports/sale';
 
 const ACCOUNT_SQL = 'SELECT id, customer_id, state, currency FROM accounts';
 
 /** Lo que lee y escribe el libro de cuentas. Solo SQL. */
-export class LedgerDao {
+export class LedgerDao implements LedgerDaoPort {
   constructor(private readonly db: Database) {}
 
   account(id: string): AccountRow | null {

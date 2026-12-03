@@ -1,51 +1,26 @@
 import type { Database } from 'bun:sqlite';
-import type { EVENT_LIST } from '@/domain/event/event';
-import { idList, Table } from './table';
+import {
+  EVENT_COLUMNS as COLUMNS,
+  type EventDaoPort,
+  type EventRow,
+  type EventSearch as Search,
+  type EventSort as Sort,
+  type EventViewRow,
+} from '../../shared/dao-ports/customer';
+import { idList } from '../../shared/dao-ports/table';
+import { Table } from './table';
 import { View } from './view';
-
-export interface EventRow {
-  id: string;
-  name: string;
-  description: string;
-  valid_from: string | null;
-  valid_to: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface EventViewRow extends EventRow {
-  customers_count: number;
-  products_count: number;
-}
-
-type Search = (typeof EVENT_LIST.searchable)[number];
-type Sort = (typeof EVENT_LIST.sortable)[number];
-
-const COLUMNS = [
-  'id',
-  'name',
-  'description',
-  'valid_from',
-  'valid_to',
-  'created_at',
-  'updated_at',
-] as const satisfies readonly (keyof EventRow)[];
-
-const VIEW_SQL = `
-  SELECT ${COLUMNS.map((column) => `e.${column}`).join(', ')},
-         (SELECT COUNT(*) FROM event_customers ec WHERE ec.event_id = e.id) AS customers_count,
-         (SELECT COUNT(*) FROM event_products ep WHERE ep.event_id = e.id) AS products_count
-    FROM events e`;
+import { EVENT_VIEW_SQL } from '../../shared/views';
 
 /** Acceso a `events` y a sus vínculos con clientes. Solo SQL. */
-export class EventDao {
+export class EventDao implements EventDaoPort {
   readonly table: Table<EventRow>;
   readonly view: View<EventViewRow, Search, Sort>;
 
   constructor(private readonly db: Database) {
     this.table = new Table(db, 'events', COLUMNS, 'name COLLATE NOCASE');
     this.view = new View(db, {
-      sql: VIEW_SQL,
+      sql: EVENT_VIEW_SQL,
       search: { name: 'name', description: 'description' },
       sort: {
         name: 'name COLLATE NOCASE',

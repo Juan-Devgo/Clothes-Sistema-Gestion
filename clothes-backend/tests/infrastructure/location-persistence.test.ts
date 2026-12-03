@@ -1,23 +1,13 @@
-import { beforeEach, describe, expect, test } from 'bun:test';
-import type { Database } from 'bun:sqlite';
+import { describe, expect, test } from 'bun:test';
 import { Location } from '@/domain/location/location';
 import { DuplicateKeyError } from '@/domain/shared/errors';
-import { openDatabase } from '@/infrastructure/persistence/sqlite/database';
-import { migrate } from '@/infrastructure/persistence/sqlite/migrator';
-import { LocationDao } from '@/infrastructure/persistence/sqlite/dao/location-dao';
-import { SqliteLocationRepository } from '@/infrastructure/persistence/sqlite/repositories/sqlite-location-repository';
+import type { LocationRow } from '@/infrastructure/persistence/shared/dao-ports/location';
+import { describeEachEngine, useTestDatabase } from '../support/engines';
 
 const NOW = new Date('2026-07-01T15:00:00.000Z');
 const LATER = new Date('2026-07-02T15:00:00.000Z');
 
-let db: Database;
-
-beforeEach(() => {
-  db = openDatabase(':memory:');
-  migrate(db);
-});
-
-const row = (overrides: Partial<Parameters<LocationDao['insert']>[0]> = {}) => ({
+const row = (overrides: Partial<LocationRow> = {}): LocationRow => ({
   id: 'loc-1',
   name: 'AXM',
   label: 'Armenia',
@@ -27,65 +17,69 @@ const row = (overrides: Partial<Parameters<LocationDao['insert']>[0]> = {}) => (
   ...overrides,
 });
 
-describe('LocationDao', () => {
-  test('inserta, lee, actualiza y borra filas', () => {
-    const dao = new LocationDao(db);
+describeEachEngine('persistencia de ubicaciones', (engine) => {
+  const db = useTestDatabase(engine);
 
-    dao.insert(row());
-    expect(dao.findById('loc-1')).toEqual(row());
+  describe('LocationDao', () => {
+    test('inserta, lee, actualiza y borra filas', async () => {
+      const dao = db().daos.locations;
 
-    dao.update(row({ label: 'Armenia, Quindío', updated_at: LATER.toISOString() }));
-    expect(dao.findById('loc-1')?.label).toBe('Armenia, Quindío');
+      await dao.insert(row());
+      expect(await dao.findById('loc-1')).toEqual(row());
 
-    expect(dao.exists('loc-1')).toBe(true);
-    expect(dao.deleteById('loc-1')).toBe(1);
-    expect(dao.findById('loc-1')).toBeNull();
-    expect(dao.exists('loc-1')).toBe(false);
+      await dao.update(row({ label: 'Armenia, Quindío', updated_at: LATER.toISOString() }));
+      expect((await dao.findById('loc-1'))?.label).toBe('Armenia, Quindío');
+
+      expect(await dao.exists('loc-1')).toBe(true);
+      expect(await dao.deleteById('loc-1')).toBe(1);
+      expect(await dao.findById('loc-1')).toBeNull();
+      expect(await dao.exists('loc-1')).toBe(false);
+    });
+
+    test('lista por nombre ascendente', async () => {
+      const dao = db().daos.locations;
+      await dao.insert(row({ id: 'b', name: 'BOG', label: 'Bogotá' }));
+      await dao.insert(row({ id: 'a', name: 'AXM', label: 'Armenia' }));
+
+      expect((await dao.findAll()).map((r) => r.label)).toEqual(['Armenia', 'Bogotá']);
+    });
   });
 
-  test('lista por nombre ascendente', () => {
-    const dao = new LocationDao(db);
-    dao.insert(row({ id: 'b', name: 'BOG', label: 'Bogotá' }));
-    dao.insert(row({ id: 'a', name: 'AXM', label: 'Armenia' }));
+  describe('LocationRepository', () => {
+    test('save inserta la primera vez y actualiza después', async () => {
+      const repository = db().persistence.locations;
+      const location = Location.create({ name: 'AXM', label: 'Armenia' }, { id: 'loc-1', now: NOW });
 
-    expect(dao.findAll().map((r) => r.label)).toEqual(['Armenia', 'Bogotá']);
-  });
-});
+      await repository.save(location);
+      await repository.save(location.update({ label: 'Armenia, Quindío' }, LATER));
 
-describe('SqliteLocationRepository', () => {
-  test('save inserta la primera vez y actualiza después', () => {
-    const repository = new SqliteLocationRepository(new LocationDao(db));
-    const location = Location.create({ name: 'AXM', label: 'Armenia' }, { id: 'loc-1', now: NOW });
+      const stored = (await repository.findById('loc-1'))?.toSnapshot();
+      expect(stored?.label).toBe('Armenia, Quindío');
+      expect(stored?.createdAt).toBe(NOW.toISOString());
+      expect(stored?.updatedAt).toBe(LATER.toISOString());
+      expect(await repository.findAll()).toHaveLength(1);
+    });
 
-    repository.save(location);
-    repository.save(location.update({ label: 'Armenia, Quindío' }, LATER));
+    test('traduce la violación de unicidad a DuplicateKeyError', async () => {
+      const repository = db().persistence.locations;
+      await repository.save(Location.create({ name: 'AXM', label: 'Armenia' }, { id: 'a', now: NOW }));
 
-    const stored = repository.findById('loc-1')?.toSnapshot();
-    expect(stored?.label).toBe('Armenia, Quindío');
-    expect(stored?.createdAt).toBe(NOW.toISOString());
-    expect(stored?.updatedAt).toBe(LATER.toISOString());
-    expect(repository.findAll()).toHaveLength(1);
-  });
+      const duplicate = Location.create({ name: 'axm', label: 'Otra' }, { id: 'b', now: NOW });
 
-  test('traduce la violación de unicidad a DuplicateKeyError', () => {
-    const repository = new SqliteLocationRepository(new LocationDao(db));
-    repository.save(Location.create({ name: 'AXM', label: 'Armenia' }, { id: 'a', now: NOW }));
+      await expect(repository.save(duplicate)).rejects.toThrow(DuplicateKeyError);
+      try {
+        await repository.save(duplicate);
+      } catch (error) {
+        expect((error as DuplicateKeyError).fields).toEqual(['name']);
+      }
+    });
 
-    const duplicate = Location.create({ name: 'axm', label: 'Otra' }, { id: 'b', now: NOW });
+    test('delete dice si había algo que borrar', async () => {
+      const repository = db().persistence.locations;
+      await repository.save(Location.create({ name: 'AXM', label: 'Armenia' }, { id: 'a', now: NOW }));
 
-    expect(() => repository.save(duplicate)).toThrow(DuplicateKeyError);
-    try {
-      repository.save(duplicate);
-    } catch (error) {
-      expect((error as DuplicateKeyError).fields).toEqual(['name']);
-    }
-  });
-
-  test('delete dice si había algo que borrar', () => {
-    const repository = new SqliteLocationRepository(new LocationDao(db));
-    repository.save(Location.create({ name: 'AXM', label: 'Armenia' }, { id: 'a', now: NOW }));
-
-    expect(repository.delete('a')).toBe(true);
-    expect(repository.delete('a')).toBe(false);
+      expect(await repository.delete('a')).toBe(true);
+      expect(await repository.delete('a')).toBe(false);
+    });
   });
 });

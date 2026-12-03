@@ -1,17 +1,10 @@
 import type { Database } from 'bun:sqlite';
+import { SESSION_COLUMNS, type SessionDaoPort, type SessionRow } from '../../shared/dao-ports/auth';
 
-export interface SessionRow {
-  id: string;
-  user_id: string;
-  token_hash: string;
-  expires_at: string;
-  created_at: string;
-}
-
-const COLUMNS = 'id, user_id, token_hash, expires_at, created_at';
+const COLUMNS = SESSION_COLUMNS.join(', ');
 
 /** Acceso a `sessions`. Solo SQL. */
-export class SessionDao {
+export class SessionDao implements SessionDaoPort {
   constructor(private readonly db: Database) {}
 
   /** Las sesiones no cambian: se crean y se borran */
