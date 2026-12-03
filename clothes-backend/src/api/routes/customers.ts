@@ -29,15 +29,15 @@ export function customerRoutes(
     bulk: customers,
     extra: (app) => {
       app
-        .get('/:id/account', (c) => c.json({ data: accounts.ofCustomer.execute(c.req.param('id')) }))
-        .get('/:id/sales', (c) => c.json({ data: sales.ofCustomer.execute(c.req.param('id')) }))
-        .get('/:id/events', (c) => c.json({ data: customerEvents.list.execute(c.req.param('id')) }))
+        .get('/:id/account', async (c) => c.json({ data: await accounts.ofCustomer.execute(c.req.param('id')) }))
+        .get('/:id/sales', async (c) => c.json({ data: await sales.ofCustomer.execute(c.req.param('id')) }))
+        .get('/:id/events', async (c) => c.json({ data: await customerEvents.list.execute(c.req.param('id')) }))
         .post('/:id/events', async (c) => {
           const { eventIds } = await readJson(c, linkBody);
-          return c.json({ data: customerEvents.link.execute(c.req.param('id'), eventIds) }, 201);
+          return c.json({ data: await customerEvents.link.execute(c.req.param('id'), eventIds) }, 201);
         })
-        .delete('/:id/events/:eventId', (c) => {
-          customerEvents.unlink.execute(c.req.param('id'), c.req.param('eventId'));
+        .delete('/:id/events/:eventId', async (c) => {
+          await customerEvents.unlink.execute(c.req.param('id'), c.req.param('eventId'));
           return c.body(null, 204);
         });
     },

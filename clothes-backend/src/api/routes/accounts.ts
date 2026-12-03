@@ -15,16 +15,16 @@ export function accountRoutes(
   details: Container['details'],
 ) {
   return new Hono()
-    .get('/:id', (c) => c.json({ data: accounts.get.execute(c.req.param('id')) }))
-    .get('/:id/summaries', (c) => c.json({ data: accounts.summaries.execute(c.req.param('id')) }))
-    .get('/:id/payments', (c) => c.json({ data: payments.list.execute(c.req.param('id')) }))
+    .get('/:id', async (c) => c.json({ data: await accounts.get.execute(c.req.param('id')) }))
+    .get('/:id/summaries', async (c) => c.json({ data: await accounts.summaries.execute(c.req.param('id')) }))
+    .get('/:id/payments', async (c) => c.json({ data: await payments.list.execute(c.req.param('id')) }))
     .post('/:id/payments', async (c) => {
       const body = await readJson(c, paymentBody);
-      return c.json({ data: payments.create.execute(c.req.param('id'), body) }, 201);
+      return c.json({ data: await payments.create.execute(c.req.param('id'), body) }, 201);
     })
-    .get('/:id/products', (c) => c.json({ data: details.ofAccount.execute(c.req.param('id')) }))
+    .get('/:id/products', async (c) => c.json({ data: await details.ofAccount.execute(c.req.param('id')) }))
     .post('/:id/products', async (c) => {
       const body = await readJson(c, productsBody);
-      return c.json({ data: details.add.execute(c.req.param('id'), body) }, 201);
+      return c.json({ data: await details.add.execute(c.req.param('id'), body) }, 201);
     });
 }

@@ -29,14 +29,14 @@ export class RequestPasswordReset {
 
     if (!limiter.consume(`reset:${email}`)) throw tooManyAttempts();
 
-    const user = users.findByEmail(email);
+    const user = await users.findByEmail(email);
     if (!user) return { email };
 
     const code = secrets.verificationCode();
     const now = clock.now();
-    tx.run(() => {
-      codes.revokeUnused(email, 'RESET_PASSWORD', now);
-      codes.save(
+    await tx.run(async () => {
+      await codes.revokeUnused(email, 'RESET_PASSWORD', now);
+      await codes.save(
         AuthCode.issue({ id: ids.next(), email, purpose: 'RESET_PASSWORD', codeHash: digest.digest(code), now }),
       );
     });
@@ -44,7 +44,7 @@ export class RequestPasswordReset {
     try {
       await mailer.send(passwordResetEmail({ to: user.email, username: user.username, code }));
     } catch (error) {
-      codes.revokeUnused(email, 'RESET_PASSWORD', clock.now());
+      await codes.revokeUnused(email, 'RESET_PASSWORD', clock.now());
       throw new ExternalServiceError('Error enviando el correo de reseteo de contraseña.', { cause: error });
     }
 
@@ -60,9 +60,9 @@ export class VerifyPasswordResetCode {
     this.verifier = new CodeVerifier(deps);
   }
 
-  execute(input: VerifyCodeInput): void {
+  async execute(input: VerifyCodeInput): Promise<void> {
     const { email, code } = parseOrThrow(verifyCodeSchema, input);
-    this.verifier.check(email, 'RESET_PASSWORD', code);
+    await this.verifier.check(email, 'RESET_PASSWORD', code);
   }
 }
 
@@ -76,21 +76,22 @@ export class ResetPassword {
 
   async execute(input: ResetPasswordInput): Promise<void> {
     const { email, code, newPassword } = parseOrThrow(resetPasswordSchema, input);
-    const { users, sessions, codes, hasher, tx, clock } = this.deps;
+    const { users, sessions, hasher, tx, clock } = this.deps;
 
-    // El hash va primero: entre comprobar y consumir el código no puede haber
-    // un `await`, o dos peticiones con el mismo código pasarían ambas.
+    // El hash va primero: así hay menos tiempo entre comprobar y gastar el código.
     const passwordHash = await hasher.hash(newPassword);
 
-    const user = users.findByEmail(email);
+    const user = await users.findByEmail(email);
     if (!user) throw invalidCode();
-    const record = this.verifier.check(email, 'RESET_PASSWORD', code);
+    const record = await this.verifier.check(email, 'RESET_PASSWORD', code);
     const now = clock.now();
 
-    tx.run(() => {
-      codes.save(record.markUsed(now));
-      users.save(user.withPasswordHash(passwordHash, now));
-      sessions.deleteByUser(user.id);
+    // Entre `check` y aquí hay `await`: dentro de la transacción el código se
+    // gasta solo si sigue sin gastar, o dos peticiones con el mismo pasarían ambas.
+    await tx.run(async () => {
+      await this.verifier.spend(record, now);
+      await users.save(user.withPasswordHash(passwordHash, now));
+      await sessions.deleteByUser(user.id);
     });
   }
 }
@@ -103,7 +104,7 @@ export class ChangePassword {
     const { currentPassword, password } = parseOrThrow(changePasswordSchema, input);
     const { users, sessions, hasher, limiter, tx, clock } = this.deps;
 
-    const user = users.findById(auth.user.id);
+    const user = await users.findById(auth.user.id);
     if (!user) throw noSession();
 
     const attemptsKey = `change-password:${user.id}`;
@@ -114,9 +115,9 @@ export class ChangePassword {
     const passwordHash = await hasher.hash(password);
     const now = clock.now();
 
-    tx.run(() => {
-      users.save(user.withPasswordHash(passwordHash, now));
-      sessions.deleteByUser(user.id, auth.sessionId);
+    await tx.run(async () => {
+      await users.save(user.withPasswordHash(passwordHash, now));
+      await sessions.deleteByUser(user.id, auth.sessionId);
     });
   }
 }

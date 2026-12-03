@@ -21,8 +21,8 @@ beforeEach(() => {
 const create = () => new CreateLocation(locations, ids, clock);
 
 describe('CreateLocation', () => {
-  test('crea la ubicación y devuelve su snapshot', () => {
-    const created = create().execute({ name: 'axm', label: 'Armenia, Quindío' });
+  test('crea la ubicación y devuelve su snapshot', async () => {
+    const created = await create().execute({ name: 'axm', label: 'Armenia, Quindío' });
 
     expect(created).toEqual({
       id: 'loc-0001',
@@ -32,63 +32,63 @@ describe('CreateLocation', () => {
       createdAt: '2026-07-01T15:00:00.000Z',
       updatedAt: '2026-07-01T15:00:00.000Z',
     });
-    expect(locations.findById('loc-0001')).not.toBeNull();
+    expect(await locations.findById('loc-0001')).not.toBeNull();
   });
 
-  test('un código o nombre repetido es un conflicto con mensaje para el usuario', () => {
-    create().execute({ name: 'AXM', label: 'Armenia' });
+  test('un código o nombre repetido es un conflicto con mensaje para el usuario', async () => {
+    await create().execute({ name: 'AXM', label: 'Armenia' });
 
-    expect(() => create().execute({ name: 'AXM', label: 'Otra' })).toThrow(
+    await expect(create().execute({ name: 'AXM', label: 'Otra' })).rejects.toThrow(
       new ConflictError('Ya existe una ubicación con ese código o nombre.'),
     );
   });
 
-  test('propaga los errores de validación del dominio', () => {
-    expect(() => create().execute({ name: '', label: '' })).toThrow(ValidationError);
+  test('propaga los errores de validación del dominio', async () => {
+    await expect(create().execute({ name: '', label: '' })).rejects.toThrow(ValidationError);
   });
 });
 
 describe('UpdateLocation', () => {
-  test('actualiza y mueve updatedAt', () => {
-    const { id } = create().execute({ name: 'AXM', label: 'Armenia' });
+  test('actualiza y mueve updatedAt', async () => {
+    const { id } = await create().execute({ name: 'AXM', label: 'Armenia' });
     clock.advance(60_000);
 
-    const updated = new UpdateLocation(locations, clock).execute(id, { label: 'Armenia, Q.' });
+    const updated = await new UpdateLocation(locations, clock).execute(id, { label: 'Armenia, Q.' });
 
     expect(updated.label).toBe('Armenia, Q.');
     expect(updated.updatedAt).toBe('2026-07-01T15:01:00.000Z');
   });
 
-  test('una ubicación inexistente es NotFound', () => {
-    expect(() => new UpdateLocation(locations, clock).execute('nada', { label: 'X' })).toThrow(
+  test('una ubicación inexistente es NotFound', async () => {
+    await expect(new UpdateLocation(locations, clock).execute('nada', { label: 'X' })).rejects.toThrow(
       NotFoundError,
     );
   });
 
-  test('chocar con otra ubicación es un conflicto', () => {
-    create().execute({ name: 'AXM', label: 'Armenia' });
-    const { id } = create().execute({ name: 'BOG', label: 'Bogotá' });
+  test('chocar con otra ubicación es un conflicto', async () => {
+    await create().execute({ name: 'AXM', label: 'Armenia' });
+    const { id } = await create().execute({ name: 'BOG', label: 'Bogotá' });
 
-    expect(() => new UpdateLocation(locations, clock).execute(id, { name: 'AXM' })).toThrow(
+    await expect(new UpdateLocation(locations, clock).execute(id, { name: 'AXM' })).rejects.toThrow(
       ConflictError,
     );
   });
 });
 
 describe('GetLocation / ListLocations / DeleteLocation', () => {
-  test('lee una, lista todas por nombre y borra', () => {
-    create().execute({ name: 'BOG', label: 'Bogotá' });
-    const { id } = create().execute({ name: 'AXM', label: 'Armenia' });
+  test('lee una, lista todas por nombre y borra', async () => {
+    await create().execute({ name: 'BOG', label: 'Bogotá' });
+    const { id } = await create().execute({ name: 'AXM', label: 'Armenia' });
 
-    expect(new GetLocation(locations).execute(id).name).toBe('AXM');
-    expect(new ListLocations(locations).execute().map((l) => l.label)).toEqual([
+    expect((await new GetLocation(locations).execute(id)).name).toBe('AXM');
+    expect((await new ListLocations(locations).execute()).map((l) => l.label)).toEqual([
       'Armenia',
       'Bogotá',
     ]);
 
-    new DeleteLocation(locations).execute(id);
+    await new DeleteLocation(locations).execute(id);
 
-    expect(() => new GetLocation(locations).execute(id)).toThrow(NotFoundError);
-    expect(() => new DeleteLocation(locations).execute(id)).toThrow(NotFoundError);
+    await expect(new GetLocation(locations).execute(id)).rejects.toThrow(NotFoundError);
+    await expect(new DeleteLocation(locations).execute(id)).rejects.toThrow(NotFoundError);
   });
 });

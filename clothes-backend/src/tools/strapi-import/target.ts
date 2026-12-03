@@ -1,7 +1,9 @@
 import type { Database } from 'bun:sqlite';
 import { LedgerSync } from '@/application/ledger/ledger-sync';
 import { LedgerDao } from '@/infrastructure/persistence/sqlite/dao/ledger-dao';
-import { SqliteLedgerRepository } from '@/infrastructure/persistence/sqlite/repositories/sqlite-ledger-repository';
+import { SqliteGate } from '@/infrastructure/persistence/sqlite/sqlite-gate';
+import { SqliteStatementRunner } from '@/infrastructure/persistence/sqlite/sqlite-statement-runner';
+import { DaoLedgerRepository } from '@/infrastructure/persistence/shared/repositories/sale-repositories';
 import { IMPORT_TABLES, type CatalogCodes, type ImportPlan, type PlanRow } from './plan';
 
 /**
@@ -65,16 +67,17 @@ function insertRows(db: Database, table: string, rows: readonly PlanRow[]): void
  * Reemplaza todos los datos por los del plan y recalcula cada cuenta con el
  * libro, en una sola transacción: si algo falla, la base queda como estaba.
  */
-export function writePlan(db: Database, plan: ImportPlan, now: Date): void {
-  const ledgers = new SqliteLedgerRepository(new LedgerDao(db));
+export async function writePlan(db: Database, plan: ImportPlan, now: Date): Promise<void> {
+  const gate = new SqliteGate(db);
+  const ledgers = new DaoLedgerRepository(new LedgerDao(db), new SqliteStatementRunner(gate));
   const ledger = new LedgerSync(ledgers);
 
-  db.transaction(() => {
+  await gate.transaction(async () => {
     for (const table of CLEARED_TABLES) db.run(`DELETE FROM ${table}`);
     for (const table of IMPORT_TABLES) insertRows(db, table, plan.rows[table]);
     for (const row of plan.rows.accounts) {
-      const account = ledgers.account(String(row.id));
-      if (account) ledger.sync(account, now);
+      const account = await ledgers.account(String(row.id));
+      if (account) await ledger.sync(account, now);
     }
-  })();
+  });
 }

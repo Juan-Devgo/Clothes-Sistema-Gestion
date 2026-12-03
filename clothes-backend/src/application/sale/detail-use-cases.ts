@@ -48,50 +48,49 @@ function availableFor(ledger: AccountLedger, detailId: string): Minor {
 export function buildDetailUseCases(deps: MovementDeps) {
   const { sales, ledgers, ledger, tx, clock } = deps;
 
-  const find = (detailId: string): DetailView => {
-    const detail = sales.findDetail(detailId);
+  const find = async (detailId: string): Promise<DetailView> => {
+    const detail = await sales.findDetail(detailId);
     if (!detail) throw detailNotFound();
     return detail;
   };
 
   /** El detalle cuelga de la cuenta directo o llega por la venta */
-  const accountOf = (detail: DetailView): AccountRecord =>
+  const accountOf = async (detail: DetailView): Promise<AccountRecord> =>
     detail.accountId
       ? requireAccount(ledgers, detail.accountId)
-      : accountOfCustomer(ledgers, sales.findById(detail.saleId!)!.customerId);
+      : accountOfCustomer(ledgers, (await sales.findById(detail.saleId!))!.customerId);
 
   return {
     ofAccount: {
-      execute: (accountId: string) => sales.detailsOfAccount(requireAccount(ledgers, accountId).id),
+      execute: async (accountId: string) => sales.detailsOfAccount((await requireAccount(ledgers, accountId)).id),
     },
     /** Todos se cargan a la misma compra; el libro se recalcula una vez, con todos ya cargados */
     add: {
-      execute(accountId: string, input: AccountProductsInput): DetailView[] {
+      execute(accountId: string, input: AccountProductsInput): Promise<DetailView[]> {
         const data = parseAccountProducts(input);
-        return tx.run(() => {
-          const account = requireAccount(ledgers, accountId);
-          const sale = ownSale(sales, account, data.saleId);
+        return tx.run(async () => {
+          const account = await requireAccount(ledgers, accountId);
+          const sale = await ownSale(sales, account, data.saleId);
           const now = clock.now();
-          const details = priceDetails(deps, data.items, account.id, now).map((detail) => ({
-            ...detail,
-            saleId: sale.id,
-            accountId: account.id,
-          }));
+          const priced = await priceDetails(deps, data.items, account.id, now);
+          const details = priced.map((detail) => ({ ...detail, saleId: sale.id, accountId: account.id }));
 
-          sales.saveDetails(details);
-          ledger.sync(account, now);
-          return details.map((detail) => find(detail.id));
+          await sales.saveDetails(details);
+          await ledger.sync(account, now);
+          const saved: DetailView[] = [];
+          for (const detail of details) saved.push(await find(detail.id));
+          return saved;
         });
       },
     },
     /** La compra pierde ese producto; al quitar el cargo la cuenta puede quedar libre */
     delete: {
-      execute(detailId: string): void {
-        tx.run(() => {
-          const detail = find(detailId);
-          const account = accountOf(detail);
-          sales.deleteDetails([detailId]);
-          ledger.sync(account, clock.now());
+      async execute(detailId: string): Promise<void> {
+        await tx.run(async () => {
+          const detail = await find(detailId);
+          const account = await accountOf(detail);
+          await sales.deleteDetails([detailId]);
+          await ledger.sync(account, clock.now());
         });
       },
     },
@@ -101,17 +100,17 @@ export function buildDetailUseCases(deps: MovementDeps) {
      * pagada aunque se desmarque.
      */
     setPaidUnits: {
-      execute(detailId: string, input: PaidUnitsInput): PaidUnitsResult {
+      execute(detailId: string, input: PaidUnitsInput): Promise<PaidUnitsResult> {
         const { paidQuantity: target } = parsePaidUnits(input);
-        return tx.run(() => {
-          const detail = find(detailId);
+        return tx.run(async () => {
+          const detail = await find(detailId);
           if (!isOwedState(detail.state)) throw paidUnitsError('Este producto no quedó fiado: no hay nada que saldar.');
           if (target < 0 || target > detail.quantity) {
             throw paidUnitsError(`Solo se pueden marcar entre 0 y ${detail.quantity} unidades.`);
           }
 
-          const account = accountOf(detail);
-          const before = ledger.read(account);
+          const account = await accountOf(detail);
+          const before = await ledger.read(account);
           const current = before.byDetail[detailId]?.paidUnits ?? detail.paidQuantity;
           const cost = (target - current) * detail.unitPriceMinor;
           const available = availableFor(before, detailId);
@@ -121,12 +120,12 @@ export function buildDetailUseCases(deps: MovementDeps) {
             );
           }
 
-          sales.saveDetails([{ ...detail, paidQuantity: target, updatedAt: clock.now().toISOString() }]);
-          const after = ledger.sync(account, clock.now());
+          await sales.saveDetails([{ ...detail, paidQuantity: target, updatedAt: clock.now().toISOString() }]);
+          const after = await ledger.sync(account, clock.now());
           const applied = after.byDetail[detailId]?.paidUnits ?? target;
 
           return {
-            detail: find(detailId),
+            detail: await find(detailId),
             applied,
             available: availableFor(after, detailId),
             message: paidUnitsMessage(detail.productName, detail.quantity, target, applied),

@@ -10,8 +10,8 @@ export interface PromoRepository
    * Guarda la promoción y reemplaza sus productos.
    * @throws ForeignKeyError si un producto no existe (y no guarda nada)
    */
-  save(promo: Promo): void;
+  save(promo: Promo): Promise<void>;
 
   /** Promociones de cada producto (de todos, o de `productIds`), para calcular precios */
-  pricingByProduct(productIds?: readonly string[]): Map<string, PricingPromo[]>;
+  pricingByProduct(productIds?: readonly string[]): Promise<Map<string, PricingPromo[]>>;
 }

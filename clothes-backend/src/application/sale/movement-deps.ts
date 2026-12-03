@@ -17,15 +17,15 @@ export interface MovementDeps extends UseCaseDeps {
   ledger: LedgerSync;
 }
 
-export function requireAccount(ledgers: LedgerRepository, accountId: string): AccountRecord {
-  const account = ledgers.account(accountId);
+export async function requireAccount(ledgers: LedgerRepository, accountId: string): Promise<AccountRecord> {
+  const account = await ledgers.account(accountId);
   if (!account) throw accountNotFound();
   return account;
 }
 
 /** La compra debe existir y ser del dueño de la cuenta */
-export function ownSale(sales: SaleRepository, account: AccountRecord, saleId: string): SaleRecord {
-  const sale = sales.findById(saleId);
+export async function ownSale(sales: SaleRepository, account: AccountRecord, saleId: string): Promise<SaleRecord> {
+  const sale = await sales.findById(saleId);
   if (sale?.customerId !== account.customerId) {
     throw new ValidationError({ saleId: ['La compra no es de este cliente.'] });
   }

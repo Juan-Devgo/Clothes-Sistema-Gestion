@@ -7,7 +7,7 @@ import { saveErrors } from '../shared/errors';
 export class ListSupplierOptions {
   constructor(private readonly suppliers: SupplierRepository) {}
 
-  execute(): SupplierOption[] {
+  execute(): Promise<SupplierOption[]> {
     return this.suppliers.options();
   }
 }

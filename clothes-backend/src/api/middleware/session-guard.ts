@@ -14,7 +14,7 @@ export function sessionGuard(
 ): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     if (!publicPaths.has(c.req.path)) {
-      c.set('auth', authenticate.execute(cookies.read(c)));
+      c.set('auth', await authenticate.execute(cookies.read(c)));
     }
     await next();
   };

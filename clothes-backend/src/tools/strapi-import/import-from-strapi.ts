@@ -92,7 +92,7 @@ export async function importFromStrapi(options: ImportOptions): Promise<ImportRe
   const previous = currentPhotoKeys(options.target);
   const written = await copyPhotos(plan, options, ids);
   try {
-    writePlan(options.target, plan, now);
+    await writePlan(options.target, plan, now);
   } catch (error) {
     // La base quedó como estaba: las fotos nuevas sobran
     await deletePhotos(options.photos, written, plan.warnings);
@@ -107,6 +107,6 @@ export async function importFromStrapi(options: ImportOptions): Promise<ImportRe
       imported: countRows(options.target, table),
     })),
     warnings: [...plan.warnings, ...storedValueWarnings(data)],
-    differences: reconcile(data, options.target),
+    differences: await reconcile(data, options.target),
   };
 }

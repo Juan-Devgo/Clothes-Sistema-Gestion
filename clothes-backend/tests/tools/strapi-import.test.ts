@@ -264,7 +264,7 @@ describe('migración desde Strapi', () => {
     const { readStrapi } = await import('@/tools/strapi-import/strapi-source');
     target.run('UPDATE account_payments SET amount_minor = amount_minor + 100 WHERE sale_id IS NULL');
     target.run("DELETE FROM event_customers");
-    const differences = reconcile(readStrapi(fixture.db), target);
+    const differences = await reconcile(readStrapi(fixture.db), target);
 
     expect(differences).toContain('event_customers: se esperaban 1 filas y hay 0.');
     expect(differences).toContain('Abonos (COP): Strapi suma COP $70.000 y la base nueva COP $70.001.');

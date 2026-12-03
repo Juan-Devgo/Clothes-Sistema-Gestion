@@ -34,7 +34,7 @@ export function authRoutes(useCases: Container['auth'], cookies: SessionCookies)
       return c.json({ data: result }, 202);
     })
     .post('/register/verify', async (c) => {
-      const user = useCases.verifyRegistration.execute(await readJson(c, codeBody));
+      const user = await useCases.verifyRegistration.execute(await readJson(c, codeBody));
       return c.json({ data: user }, 201);
     })
     .post('/login', async (c) => {
@@ -42,8 +42,8 @@ export function authRoutes(useCases: Container['auth'], cookies: SessionCookies)
       cookies.write(c, token);
       return c.json({ data: user });
     })
-    .post('/logout', (c) => {
-      useCases.logout.execute(cookies.read(c));
+    .post('/logout', async (c) => {
+      await useCases.logout.execute(cookies.read(c));
       cookies.clear(c);
       return c.body(null, 204);
     })
@@ -53,7 +53,7 @@ export function authRoutes(useCases: Container['auth'], cookies: SessionCookies)
       return c.json({ data: result }, 202);
     })
     .post('/password/verify-code', async (c) => {
-      useCases.verifyPasswordResetCode.execute(await readJson(c, codeBody));
+      await useCases.verifyPasswordResetCode.execute(await readJson(c, codeBody));
       return c.json({ data: { valid: true } });
     })
     .post('/password/reset', async (c) => {

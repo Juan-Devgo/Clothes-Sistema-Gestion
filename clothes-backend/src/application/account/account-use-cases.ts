@@ -10,8 +10,8 @@ import type { LedgerSync } from '../ledger/ledger-sync';
 export const accountNotFound = () => new NotFoundError('Cuenta no encontrada.');
 
 /** La cuenta del cliente; todo cliente tiene una desde que se crea */
-export function accountOfCustomer(ledgers: LedgerRepository, customerId: string): AccountRecord {
-  const account = ledgers.accountOfCustomer(customerId);
+export async function accountOfCustomer(ledgers: LedgerRepository, customerId: string): Promise<AccountRecord> {
+  const account = await ledgers.accountOfCustomer(customerId);
   if (!account) throw customerNotFound();
   return account;
 }
@@ -30,29 +30,29 @@ export interface SummaryDeps {
 
 /** Cuentas: solo lectura; se mueven con ventas y abonos */
 export function buildAccountUseCases(ledgers: LedgerRepository, ledger: LedgerSync, { customers, sales }: SummaryDeps) {
-  const view = (account: AccountRecord): AccountView => accountView(account, ledger.read(account));
+  const view = async (account: AccountRecord): Promise<AccountView> => accountView(account, await ledger.read(account));
 
   return {
     get: {
-      execute(accountId: string): AccountView {
-        const account = ledgers.account(accountId);
+      async execute(accountId: string): Promise<AccountView> {
+        const account = await ledgers.account(accountId);
         if (!account) throw accountNotFound();
         return view(account);
       },
     },
     ofCustomer: {
-      execute: (customerId: string): AccountView => view(accountOfCustomer(ledgers, customerId)),
+      execute: async (customerId: string): Promise<AccountView> => view(await accountOfCustomer(ledgers, customerId)),
     },
     /** Un resumen por bolsillo, del más nuevo al más viejo: casi siempre se informa el último */
     summaries: {
-      execute(accountId: string): AccountSummary[] {
-        const account = ledgers.account(accountId);
+      async execute(accountId: string): Promise<AccountSummary[]> {
+        const account = await ledgers.account(accountId);
         if (!account) throw accountNotFound();
-        const customer = customers.findView(account.customerId);
+        const customer = await customers.findView(account.customerId);
         if (!customer) throw customerNotFound();
-        const names = new Map(sales.detailsOfAccount(account.id).map((detail) => [detail.productId, detail.productName]));
-        return ledger
-          .read(account)
+        const details = await sales.detailsOfAccount(account.id);
+        const names = new Map(details.map((detail) => [detail.productId, detail.productName]));
+        return (await ledger.read(account))
           .bucketList.map((bucket) => ({
             saleId: bucket.saleId,
             balance: bucket.balance,

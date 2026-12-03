@@ -24,27 +24,27 @@ import type { AccountRecord, LedgerRepository } from '@/domain/ledger/ledger-rep
 export class LedgerSync {
   constructor(private readonly ledgers: LedgerRepository) {}
 
-  read(account: AccountRecord): AccountLedger {
-    return buildAccountLedger(this.ledgers.book(account), account.currency);
+  async read(account: AccountRecord): Promise<AccountLedger> {
+    return buildAccountLedger(await this.ledgers.book(account), account.currency);
   }
 
-  sync(account: AccountRecord, now: Date): AccountLedger {
-    const book = this.ledgers.book(account);
+  async sync(account: AccountRecord, now: Date): Promise<AccountLedger> {
+    const book = await this.ledgers.book(account);
     let ledger = buildAccountLedger(book, account.currency);
 
     const changes = planPaidUnitsSync(ledger);
     if (changes.length > 0) {
-      this.ledgers.setPaidUnits(changes, now);
+      await this.ledgers.setPaidUnits(changes, now);
       ledger = buildAccountLedger({ ...book, details: applyPaidUnitsChanges(book.details, changes) }, account.currency);
     }
 
     for (const sale of book.sales) {
       const effective = getEffectiveSaleStateName(ledger, sale);
-      if (effective !== sale.state) this.ledgers.setSaleState(sale.id, effective, now);
+      if (effective !== sale.state) await this.ledgers.setSaleState(sale.id, effective, now);
     }
 
     const state = deriveAccountStateFromLedger(ledger, book.sales);
-    if (state !== account.state) this.ledgers.setAccountState(account.id, state, now);
+    if (state !== account.state) await this.ledgers.setAccountState(account.id, state, now);
 
     return ledger;
   }

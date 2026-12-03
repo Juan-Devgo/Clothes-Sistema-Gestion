@@ -5,8 +5,8 @@ import { locationNotFound } from './errors';
 export class GetLocation {
   constructor(private readonly locations: LocationRepository) {}
 
-  execute(id: string): LocationSnapshot {
-    const location = this.locations.findById(id);
+  async execute(id: string): Promise<LocationSnapshot> {
+    const location = await this.locations.findById(id);
     if (!location) throw locationNotFound();
     return location.toSnapshot();
   }

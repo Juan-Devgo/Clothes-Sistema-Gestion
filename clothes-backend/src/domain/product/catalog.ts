@@ -13,7 +13,7 @@ export interface ProductSubcategory {
 
 export interface CatalogRepository {
   /** Por etiqueta */
-  categories(): ProductCategory[];
+  categories(): Promise<ProductCategory[]>;
   /** Por categoría y etiqueta */
-  subcategories(): ProductSubcategory[];
+  subcategories(): Promise<ProductSubcategory[]>;
 }

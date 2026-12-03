@@ -69,7 +69,7 @@ const registration = {
   passwordConfirm: 'secreta-123',
 };
 
-function seedUser(passwordHash = 'hashed:secreta-123') {
+async function seedUser(passwordHash = 'hashed:secreta-123') {
   const user = User.register({
     id: 'user-1',
     username: 'Vendedora Uno',
@@ -77,7 +77,7 @@ function seedUser(passwordHash = 'hashed:secreta-123') {
     passwordHash,
     now: clock.now(),
   });
-  users.save(user);
+  await users.save(user);
   return user;
 }
 
@@ -98,7 +98,7 @@ describe('registro con aprobación del administrador', () => {
       email: 'ana@example.com',
       expiresAt: new Date(clock.now().getTime() + 15 * MINUTE).toISOString(),
     });
-    expect(pending.findByEmail('ana@example.com')?.toSnapshot().passwordHash).toBe('hashed:secreta-123');
+    expect((await pending.findByEmail('ana@example.com'))?.toSnapshot().passwordHash).toBe('hashed:secreta-123');
     expect(JSON.stringify([...pending.rows.values()])).not.toContain('"secreta-123"');
     expect(mailer.sent).toHaveLength(1);
     expect(mailer.sent[0]?.to).toBe('admin@example.com');
@@ -109,18 +109,18 @@ describe('registro con aprobación del administrador', () => {
   test('con el código correcto crea el usuario y limpia el registro pendiente', async () => {
     await auth.register.execute(registration);
 
-    const user = auth.verifyRegistration.execute({ email: 'ana@example.com', code: secrets.lastCode });
+    const user = await auth.verifyRegistration.execute({ email: 'ana@example.com', code: secrets.lastCode });
 
     expect(user).toMatchObject({ username: 'Vendedora Uno', email: 'ana@example.com' });
     expect(user).not.toHaveProperty('passwordHash');
-    expect(users.findByEmail('ana@example.com')?.passwordHash).toBe('hashed:secreta-123');
+    expect((await users.findByEmail('ana@example.com'))?.passwordHash).toBe('hashed:secreta-123');
     expect(pending.rows.size).toBe(0);
   });
 
   test('el código no se puede usar dos veces', async () => {
     await auth.register.execute(registration);
     const code = secrets.lastCode;
-    auth.verifyRegistration.execute({ email: 'ana@example.com', code });
+    await auth.verifyRegistration.execute({ email: 'ana@example.com', code });
 
     const error = await rejection(() => auth.verifyRegistration.execute({ email: 'ana@example.com', code }));
     expect(error).toBeInstanceOf(ValidationError);
@@ -160,14 +160,14 @@ describe('registro con aprobación del administrador', () => {
     expect(await rejection(() => auth.verifyRegistration.execute({ email: 'ana@example.com', code: first }))).toBeInstanceOf(
       ValidationError,
     );
-    expect(auth.verifyRegistration.execute({ email: 'ana@example.com', code: secrets.lastCode }).email).toBe(
+    expect((await auth.verifyRegistration.execute({ email: 'ana@example.com', code: secrets.lastCode })).email).toBe(
       'ana@example.com',
     );
   });
 
   test('si otro registro con el mismo correo o nombre se aprobó antes, es un conflicto', async () => {
     await auth.register.execute(registration);
-    seedUser();
+    await seedUser();
 
     const error = await rejection(() =>
       auth.verifyRegistration.execute({ email: 'ana@example.com', code: secrets.lastCode }),
@@ -177,7 +177,7 @@ describe('registro con aprobación del administrador', () => {
   });
 
   test('un correo ya registrado es un conflicto', async () => {
-    seedUser();
+    await seedUser();
     const error = await rejection(auth.register.execute(registration));
 
     expect(error).toBeInstanceOf(ConflictError);
@@ -186,7 +186,7 @@ describe('registro con aprobación del administrador', () => {
   });
 
   test('un nombre de usuario ya usado es un conflicto', async () => {
-    seedUser();
+    await seedUser();
     const error = await rejection(auth.register.execute({ ...registration, email: 'otra@example.com' }));
 
     expect(error).toBeInstanceOf(ConflictError);
@@ -199,7 +199,7 @@ describe('registro con aprobación del administrador', () => {
 
     expect(error).toBeInstanceOf(ExternalServiceError);
     expect((error as Error).message).toBe('Error enviando el correo de verificación.');
-    expect(codes.findLatestUnused('ana@example.com', 'REGISTER')).toBeNull();
+    expect(await codes.findLatestUnused('ana@example.com', 'REGISTER')).toBeNull();
   });
 
   test('datos inválidos no llegan a guardar nada', async () => {
@@ -216,7 +216,7 @@ describe('registro con aprobación del administrador', () => {
 
 describe('login y sesiones', () => {
   test('con credenciales correctas abre una sesión que guarda solo el hash del token', async () => {
-    seedUser();
+    await seedUser();
     const result = await auth.login.execute({ email: 'ANA@example.com', password: 'secreta-123' });
 
     expect(result.token).toBe('token-1');
@@ -226,7 +226,7 @@ describe('login y sesiones', () => {
   });
 
   test('contraseña incorrecta y correo desconocido dan el mismo error', async () => {
-    seedUser();
+    await seedUser();
     const wrong = await rejection(auth.login.execute({ email: 'ana@example.com', password: 'otra-clave' }));
     const unknown = await rejection(auth.login.execute({ email: 'nadie@example.com', password: 'secreta-123' }));
 
@@ -238,14 +238,14 @@ describe('login y sesiones', () => {
   });
 
   test('un hash heredado (bcrypt) se migra al iniciar sesión', async () => {
-    seedUser('legacy:secreta-123');
+    await seedUser('legacy:secreta-123');
     await auth.login.execute({ email: 'ana@example.com', password: 'secreta-123' });
 
-    expect(users.findById('user-1')?.passwordHash).toBe('hashed:secreta-123');
+    expect((await users.findById('user-1'))?.passwordHash).toBe('hashed:secreta-123');
   });
 
   test('bloquea tras varios intentos fallidos y un acierto reinicia la cuenta', async () => {
-    seedUser();
+    await seedUser();
     for (let i = 0; i < 4; i++) await rejection(auth.login.execute({ email: 'ana@example.com', password: 'otra-clave' }));
     await auth.login.execute({ email: 'ana@example.com', password: 'secreta-123' });
 
@@ -256,16 +256,16 @@ describe('login y sesiones', () => {
   });
 
   test('authenticate devuelve el usuario de la sesión', async () => {
-    seedUser();
+    await seedUser();
     const { token } = await auth.login.execute({ email: 'ana@example.com', password: 'secreta-123' });
 
-    const context = auth.authenticate.execute(token);
+    const context = await auth.authenticate.execute(token);
     expect(context.user.id).toBe('user-1');
     expect(context.sessionId).toBe([...sessions.rows.keys()][0]!);
   });
 
   test('sin token, con token desconocido o vencido no hay sesión', async () => {
-    seedUser();
+    await seedUser();
     const { token } = await auth.login.execute({ email: 'ana@example.com', password: 'secreta-123' });
 
     for (const candidate of [undefined, '', 'token-falso']) {
@@ -280,20 +280,20 @@ describe('login y sesiones', () => {
   });
 
   test('logout borra la sesión; sin token no hace nada', async () => {
-    seedUser();
+    await seedUser();
     const { token } = await auth.login.execute({ email: 'ana@example.com', password: 'secreta-123' });
 
-    auth.logout.execute(undefined);
+    await auth.logout.execute(undefined);
     expect(sessions.rows.size).toBe(1);
 
-    auth.logout.execute(token);
+    await auth.logout.execute(token);
     expect(sessions.rows.size).toBe(0);
   });
 });
 
 describe('recuperar contraseña', () => {
   test('envía el código al usuario', async () => {
-    seedUser();
+    await seedUser();
     const result = await auth.requestPasswordReset.execute({ email: 'ana@example.com' });
 
     expect(result).toEqual({ email: 'ana@example.com' });
@@ -309,7 +309,7 @@ describe('recuperar contraseña', () => {
   });
 
   test('si el correo no sale, avisa', async () => {
-    seedUser();
+    await seedUser();
     mailer.failNext = true;
     const error = await rejection(auth.requestPasswordReset.execute({ email: 'ana@example.com' }));
 
@@ -318,11 +318,11 @@ describe('recuperar contraseña', () => {
   });
 
   test('verificar el código no lo consume', async () => {
-    seedUser();
+    await seedUser();
     await auth.requestPasswordReset.execute({ email: 'ana@example.com' });
 
-    auth.verifyPasswordResetCode.execute({ email: 'ana@example.com', code: secrets.lastCode });
-    auth.verifyPasswordResetCode.execute({ email: 'ana@example.com', code: secrets.lastCode });
+    await auth.verifyPasswordResetCode.execute({ email: 'ana@example.com', code: secrets.lastCode });
+    await auth.verifyPasswordResetCode.execute({ email: 'ana@example.com', code: secrets.lastCode });
 
     expect(
       await rejection(() => auth.verifyPasswordResetCode.execute({ email: 'ana@example.com', code: '0000' })),
@@ -330,7 +330,7 @@ describe('recuperar contraseña', () => {
   });
 
   test('restablecer cambia la contraseña, consume el código y cierra todas las sesiones', async () => {
-    seedUser();
+    await seedUser();
     await auth.login.execute({ email: 'ana@example.com', password: 'secreta-123' });
     await auth.requestPasswordReset.execute({ email: 'ana@example.com' });
     const code = secrets.lastCode;
@@ -342,7 +342,7 @@ describe('recuperar contraseña', () => {
       newPasswordConfirm: 'nueva-clave',
     });
 
-    expect(users.findById('user-1')?.passwordHash).toBe('hashed:nueva-clave');
+    expect((await users.findById('user-1'))?.passwordHash).toBe('hashed:nueva-clave');
     expect(sessions.rows.size).toBe(0);
     expect(
       await rejection(
@@ -353,7 +353,7 @@ describe('recuperar contraseña', () => {
 
   test('un código de registro no sirve para restablecer', async () => {
     await auth.register.execute({ ...registration, email: 'nueva@example.com', username: 'Vendedora Dos' });
-    seedUser();
+    await seedUser();
 
     expect(
       await rejection(
@@ -370,10 +370,10 @@ describe('recuperar contraseña', () => {
 
 describe('cambiar contraseña con sesión', () => {
   test('exige la contraseña actual y cierra las otras sesiones', async () => {
-    seedUser();
+    await seedUser();
     await auth.login.execute({ email: 'ana@example.com', password: 'secreta-123' });
     const current = await auth.login.execute({ email: 'ana@example.com', password: 'secreta-123' });
-    const context = auth.authenticate.execute(current.token);
+    const context = await auth.authenticate.execute(current.token);
 
     await auth.changePassword.execute(context, {
       currentPassword: 'secreta-123',
@@ -381,14 +381,14 @@ describe('cambiar contraseña con sesión', () => {
       passwordConfirm: 'nueva-clave',
     });
 
-    expect(users.findById('user-1')?.passwordHash).toBe('hashed:nueva-clave');
+    expect((await users.findById('user-1'))?.passwordHash).toBe('hashed:nueva-clave');
     expect([...sessions.rows.keys()]).toEqual([context.sessionId]);
   });
 
   test('una contraseña actual incorrecta es un error del campo', async () => {
-    seedUser();
+    await seedUser();
     const { token } = await auth.login.execute({ email: 'ana@example.com', password: 'secreta-123' });
-    const context = auth.authenticate.execute(token);
+    const context = await auth.authenticate.execute(token);
 
     const error = await rejection(
       auth.changePassword.execute(context, {
@@ -401,6 +401,6 @@ describe('cambiar contraseña con sesión', () => {
     expect((error as ValidationError).fieldErrors).toEqual({
       currentPassword: ['La contraseña actual es incorrecta.'],
     });
-    expect(users.findById('user-1')?.passwordHash).toBe('hashed:secreta-123');
+    expect((await users.findById('user-1'))?.passwordHash).toBe('hashed:secreta-123');
   });
 });

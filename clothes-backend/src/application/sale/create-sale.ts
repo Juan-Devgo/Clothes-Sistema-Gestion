@@ -35,7 +35,7 @@ export interface CreateSaleDeps extends UseCaseDeps {
   promos: PromoRepository;
   ledgers: LedgerRepository;
   ledger: LedgerSync;
-  view: (saleId: string) => SaleView;
+  view: (saleId: string) => Promise<SaleView>;
 }
 
 /**
@@ -63,38 +63,38 @@ function openOwedSale(ledger: AccountLedger) {
 export class CreateSale {
   constructor(private readonly deps: CreateSaleDeps) {}
 
-  execute(input: CreateSaleInput): CreateSaleResult {
+  async execute(input: CreateSaleInput): Promise<CreateSaleResult> {
     const sale = parseNewSale(input);
     const now = this.deps.clock.now();
 
-    const placed = this.deps.tx.run(() => {
-      const account = accountOfCustomer(this.deps.ledgers, sale.customerId);
-      const details = priceDetails(this.deps, sale.items, account.id, now);
+    const placed = await this.deps.tx.run(async () => {
+      const account = await accountOfCustomer(this.deps.ledgers, sale.customerId);
+      const details = await priceDetails(this.deps, sale.items, account.id, now);
       const owed = details.filter((detail) => isOwedState(detail.state));
-      const target = owed.length > 0 ? openOwedSale(this.deps.ledger.read(account)) : null;
+      const target = owed.length > 0 ? openOwedSale(await this.deps.ledger.read(account)) : null;
 
-      const result = this.place(sale, details, target?.id ?? null, now);
-      if (sale.firstPayment) this.pay(sale.firstPayment, account, result.owedSaleId, now);
-      this.deps.ledger.sync(account, now);
+      const result = await this.place(sale, details, target?.id ?? null, now);
+      if (sale.firstPayment) await this.pay(sale.firstPayment, account, result.owedSaleId, now);
+      await this.deps.ledger.sync(account, now);
 
       return { ...result, mergedIntoSaleId: target?.id ?? null, mergedCount: target ? owed.length : 0 };
     });
 
     return {
-      sale: this.deps.view(placed.saleId),
+      sale: await this.deps.view(placed.saleId),
       mergedIntoSaleId: placed.mergedIntoSaleId,
       mergedCount: placed.mergedCount,
     };
   }
 
   /** Guarda la venta del día (si le queda algo) y reparte los detalles */
-  private place(sale: NewSale, details: PricedDetail[], targetId: string | null, now: Date) {
+  private async place(sale: NewSale, details: PricedDetail[], targetId: string | null, now: Date) {
     const kept = targetId ? details.filter((detail) => !isOwedState(detail.state)) : details;
     const stamp = now.toISOString();
     const saleId = kept.length > 0 ? this.deps.ids.next() : targetId!;
 
     if (kept.length > 0) {
-      this.deps.sales.save({
+      await this.deps.sales.save({
         id: saleId,
         customerId: sale.customerId,
         method: sale.method,
@@ -106,10 +106,10 @@ export class CreateSale {
         updatedAt: stamp,
       });
     } else {
-      this.deps.sales.save(this.absorb(this.deps.sales.findById(saleId)!, sale, stamp));
+      await this.deps.sales.save(this.absorb((await this.deps.sales.findById(saleId))!, sale, stamp));
     }
 
-    this.deps.sales.saveDetails(
+    await this.deps.sales.saveDetails(
       details.map((detail) => ({
         ...detail,
         saleId: targetId && isOwedState(detail.state) ? targetId : saleId,
@@ -132,21 +132,21 @@ export class CreateSale {
   }
 
   /** El primer abono va a la compra que quedó con lo fiado y no puede pasarse de su deuda */
-  private pay(
+  private async pay(
     payment: NonNullable<NewSale['firstPayment']>,
     account: AccountRecord,
     saleId: string | null,
     now: Date,
-  ): void {
+  ): Promise<void> {
     if (!saleId) {
       throw new ValidationError({ firstPayment: ['La venta no deja deuda: no hace falta un pago inicial.'] });
     }
 
-    const overflow = paymentOverflowMessage(this.deps.ledger.read(account), saleId, payment.amountMinor);
+    const overflow = paymentOverflowMessage(await this.deps.ledger.read(account), saleId, payment.amountMinor);
     if (overflow) throw new ValidationError({ firstPayment: [overflow] });
 
     const stamp = now.toISOString();
-    this.deps.sales.savePayment({
+    await this.deps.sales.savePayment({
       id: this.deps.ids.next(),
       accountId: account.id,
       saleId,

@@ -9,13 +9,13 @@ export class UpdateLocation {
     private readonly clock: Clock,
   ) {}
 
-  execute(id: string, changes: UpdateLocationInput): LocationSnapshot {
-    const current = this.locations.findById(id);
+  async execute(id: string, changes: UpdateLocationInput): Promise<LocationSnapshot> {
+    const current = await this.locations.findById(id);
     if (!current) throw locationNotFound();
 
     const updated = current.update(changes, this.clock.now());
 
-    withLocationConflicts(() => this.locations.save(updated));
+    await withLocationConflicts(() => this.locations.save(updated));
 
     return updated.toSnapshot();
   }

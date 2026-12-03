@@ -5,7 +5,7 @@ import { locationNotFound } from './errors';
 export class DeleteLocation {
   constructor(private readonly locations: LocationRepository) {}
 
-  execute(id: string): void {
-    if (!this.locations.delete(id)) throw locationNotFound();
+  async execute(id: string): Promise<void> {
+    if (!(await this.locations.delete(id))) throw locationNotFound();
   }
 }

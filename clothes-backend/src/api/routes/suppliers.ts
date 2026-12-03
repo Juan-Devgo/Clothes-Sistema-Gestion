@@ -17,7 +17,7 @@ export function supplierRoutes(useCases: Container['suppliers']) {
     create: createBody,
     update: createBody.partial(),
     extra: (app) => {
-      app.get('/options', (c) => c.json({ data: useCases.options.execute() }));
+      app.get('/options', async (c) => c.json({ data: await useCases.options.execute() }));
     },
   });
 }

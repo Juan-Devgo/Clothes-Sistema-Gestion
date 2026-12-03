@@ -76,7 +76,7 @@ describe('fotos', () => {
 
     expect(detectImage(new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>'))).toBeNull();
     expect(detectImage(new Uint8Array())).toBeNull();
-    expect(MAX_PHOTO_BYTES).toBe(5 * 1024 * 1024);
+    expect(MAX_PHOTO_BYTES).toBe(4 * 1024 * 1024);
   });
 });
 

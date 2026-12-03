@@ -8,9 +8,12 @@ import {
   type AccountLedger,
   type LedgerSale,
 } from '@/domain/ledger/ledger';
+import type { LedgerRepository } from '@/domain/ledger/ledger-repository';
 import { formatMoney, type CurrencyCode } from '@/domain/shared/money';
 import { LedgerDao } from '@/infrastructure/persistence/sqlite/dao/ledger-dao';
-import { SqliteLedgerRepository } from '@/infrastructure/persistence/sqlite/repositories/sqlite-ledger-repository';
+import { SqliteGate } from '@/infrastructure/persistence/sqlite/sqlite-gate';
+import { SqliteStatementRunner } from '@/infrastructure/persistence/sqlite/sqlite-statement-runner';
+import { DaoLedgerRepository } from '@/infrastructure/persistence/shared/repositories/sale-repositories';
 import { currencyOf, legacyBooks, toMinor, type LegacyBook } from './legacy-book';
 import { buildImportPlan, IMPORT_TABLES } from './plan';
 import type { StrapiData, StrapiRecord } from './strapi-source';
@@ -118,16 +121,16 @@ function moneyDifferences(data: StrapiData, target: Database): string[] {
   ];
 }
 
-function bookDifferences(book: LegacyBook, target: Database, ledgers: SqliteLedgerRepository): string[] {
+async function bookDifferences(book: LegacyBook, target: Database, ledgers: LedgerRepository): Promise<string[]> {
   const who = `Cuenta de ${book.customerName}`;
   const row = target
     .query<{ id: string }, { doc: string }>('SELECT id FROM accounts WHERE legacy_document_id = $doc')
     .get({ doc: book.account.documentId });
-  const account = row && ledgers.account(row.id);
+  const account = row && (await ledgers.account(row.id));
   if (!account) return [`${who}: no está en la base nueva.`];
 
-  const input = ledgers.book(account);
-  const ledger = new LedgerSync(ledgers).read(account);
+  const input = await ledgers.book(account);
+  const ledger = await new LedgerSync(ledgers).read(account);
   const legacy = book.ledger;
   const differences: string[] = [];
 
@@ -182,13 +185,11 @@ function bookDifferences(book: LegacyBook, target: Database, ledgers: SqliteLedg
   return differences;
 }
 
-export function reconcile(data: StrapiData, target: Database): string[] {
-  const ledgers = new SqliteLedgerRepository(new LedgerDao(target));
-  return [
-    ...countDifferences(data, target),
-    ...moneyDifferences(data, target),
-    ...legacyBooks(data).flatMap((book) => bookDifferences(book, target, ledgers)),
-  ];
+export async function reconcile(data: StrapiData, target: Database): Promise<string[]> {
+  const ledgers = new DaoLedgerRepository(new LedgerDao(target), new SqliteStatementRunner(new SqliteGate(target)));
+  const books: string[] = [];
+  for (const book of legacyBooks(data)) books.push(...(await bookDifferences(book, target, ledgers)));
+  return [...countDifferences(data, target), ...moneyDifferences(data, target), ...books];
 }
 
 /**

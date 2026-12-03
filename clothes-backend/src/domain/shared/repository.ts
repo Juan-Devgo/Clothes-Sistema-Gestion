@@ -12,31 +12,31 @@ export interface CrudRepository<E, V, Q extends ListQuery> {
    * @throws DuplicateKeyError si choca con un valor único de otro registro.
    * @throws ForeignKeyError si referencia algo que no existe.
    */
-  save(entity: E): void;
+  save(entity: E): Promise<void>;
 
-  findById(id: string): E | null;
+  findById(id: string): Promise<E | null>;
 
-  findView(id: string): V | null;
+  findView(id: string): Promise<V | null>;
 
-  list(query: Q): Page<V>;
+  list(query: Q): Promise<Page<V>>;
 
   /**
    * `true` si había algo que borrar.
    * @throws ForeignKeyError si otro registro depende de este.
    */
-  delete(id: string): boolean;
+  delete(id: string): Promise<boolean>;
 }
 
 /** Operaciones masivas: carga, exportación y borrado de varios a la vez */
 export interface BulkRepository<E> {
-  count(): number;
+  count(): Promise<number>;
 
   /** Todos, o solo los de `ids`, en el orden de exportación del módulo */
-  findAll(ids?: readonly string[]): E[];
+  findAll(ids?: readonly string[]): Promise<E[]>;
 
   /** Devuelve cuántos borró. @throws ForeignKeyError */
-  deleteMany(ids: readonly string[]): number;
+  deleteMany(ids: readonly string[]): Promise<number>;
 
   /** Devuelve cuántos borró. @throws ForeignKeyError */
-  deleteAll(): number;
+  deleteAll(): Promise<number>;
 }

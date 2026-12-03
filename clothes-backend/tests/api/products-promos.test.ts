@@ -94,11 +94,11 @@ describe('/api/products', () => {
       error: { fieldErrors: { photo: ['El archivo debe ser una imagen (jpg, png, webp, etc.)'] } },
     });
 
-    const huge = new Uint8Array(5 * 1024 * 1024 + 1);
+    const huge = new Uint8Array(4 * 1024 * 1024 + 1);
     huge.set(PNG);
     const tooBig = await request(path, photo(huge));
     expect(tooBig.status).toBe(422);
-    expect(await tooBig.json()).toMatchObject({ error: { fieldErrors: { photo: ['La imagen no debe superar los 5MB'] } } });
+    expect(await tooBig.json()).toMatchObject({ error: { fieldErrors: { photo: ['La imagen no debe superar los 4MB'] } } });
   });
 });
 

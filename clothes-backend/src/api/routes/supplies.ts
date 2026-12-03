@@ -23,17 +23,17 @@ export function supplyRoutes(supplies: Container['supplies'], orders: Container[
     extra: (app) => {
       app
         .get('/states', (c) => c.json({ data: supplies.states.execute() }))
-        .get('/:supplyId/orders', (c) => c.json({ data: orders.list.execute(c.req.param('supplyId')) }))
+        .get('/:supplyId/orders', async (c) => c.json({ data: await orders.list.execute(c.req.param('supplyId')) }))
         .post('/:supplyId/orders', async (c) => {
           const body = await readJson(c, orderBody);
-          return c.json({ data: orders.create.execute(c.req.param('supplyId'), body) }, 201);
+          return c.json({ data: await orders.create.execute(c.req.param('supplyId'), body) }, 201);
         })
         .patch('/:supplyId/orders/:orderId', async (c) => {
           const body = await readJson(c, orderBody.partial());
-          return c.json({ data: orders.update.execute(c.req.param('supplyId'), c.req.param('orderId'), body) });
+          return c.json({ data: await orders.update.execute(c.req.param('supplyId'), c.req.param('orderId'), body) });
         })
-        .delete('/:supplyId/orders/:orderId', (c) => {
-          orders.delete.execute(c.req.param('supplyId'), c.req.param('orderId'));
+        .delete('/:supplyId/orders/:orderId', async (c) => {
+          await orders.delete.execute(c.req.param('supplyId'), c.req.param('orderId'));
           return c.body(null, 204);
         });
     },

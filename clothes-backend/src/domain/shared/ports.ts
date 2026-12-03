@@ -11,14 +11,25 @@ export interface Clock {
 }
 
 /**
- * Ejecuta un trabajo de forma atómica: si lanza, nada de lo que escribió queda.
+ * Ejecuta un trabajo asíncrono de forma atómica: si rechaza, nada de lo que
+ * escribió queda; si termina, todo queda firme.
  *
- * Es síncrono a propósito: los repositorios lo son (bun:sqlite), y una
- * transacción que cruzara un `await` podría mezclarse con las consultas de otra
- * petición sobre la misma conexión. Lo asíncrono (correo, archivos) va fuera.
+ * Los repositorios son asíncronos (un motor remoto como Postgres lo exige), así
+ * que el trabajo cruza `await` y, mientras espera, otras peticiones siguen
+ * corriendo. Por eso la transacción pertenece al **contexto asíncrono** de quien
+ * la abre: lo que el trabajo espere (repositorios, otros casos de uso) participa
+ * en ella sin pasar nada a mano, y lo que corre fuera de ella no la ve. Cada
+ * adaptador decide cómo lo logra (SQLite serializa las transacciones y hace
+ * esperar lo ajeno; Postgres usa una transacción propia por contexto).
+ *
+ * Un `run` dentro de otro, en el mismo contexto, solo ejecuta el trabajo: si
+ * falla, se deshace la transacción externa.
+ *
+ * Dentro del trabajo solo van repositorios y cálculos: nada de correo, archivos
+ * ni llamadas externas, que alargan la transacción y no se pueden deshacer.
  */
 export interface TransactionRunner {
-  run<T>(work: () => T): T;
+  run<T>(work: () => Promise<T>): Promise<T>;
 }
 
 export interface EmailMessage {

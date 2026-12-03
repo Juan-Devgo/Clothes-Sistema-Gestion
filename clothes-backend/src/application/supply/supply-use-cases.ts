@@ -24,8 +24,8 @@ export class ListSupplyStates {
 }
 
 /** Un pedido solo se encuentra a través de su insumo */
-function orderOf(orders: OrderRepository, supplyId: string, orderId: string): Order {
-  const order = orders.findById(orderId);
+async function orderOf(orders: OrderRepository, supplyId: string, orderId: string): Promise<Order> {
+  const order = await orders.findById(orderId);
   if (order?.supplyId !== supplyId) throw orderNotFound();
   return order;
 }
@@ -36,9 +36,9 @@ export class ListSupplyOrders {
     private readonly orders: OrderRepository,
   ) {}
 
-  execute(supplyId: string): OrderSnapshot[] {
-    if (!this.supplies.findById(supplyId)) throw supplyNotFound();
-    return this.orders.listBySupply(supplyId).map((order) => order.toSnapshot());
+  async execute(supplyId: string): Promise<OrderSnapshot[]> {
+    if (!(await this.supplies.findById(supplyId))) throw supplyNotFound();
+    return (await this.orders.listBySupply(supplyId)).map((order) => order.toSnapshot());
   }
 }
 
@@ -49,9 +49,9 @@ export class CreateOrder {
     private readonly clock: Clock,
   ) {}
 
-  execute(supplyId: string, input: OrderInput): OrderSnapshot {
+  async execute(supplyId: string, input: OrderInput): Promise<OrderSnapshot> {
     const order = Order.create(input, { id: this.ids.next(), now: this.clock.now(), supplyId });
-    guarded(() => this.orders.save(order), saveErrors({ duplicate: 'El pedido ya existe.', reference: supplyNotFound }));
+    await guarded(() => this.orders.save(order), saveErrors({ duplicate: 'El pedido ya existe.', reference: supplyNotFound }));
     return order.toSnapshot();
   }
 }
@@ -62,9 +62,9 @@ export class UpdateOrder {
     private readonly clock: Clock,
   ) {}
 
-  execute(supplyId: string, orderId: string, changes: Partial<OrderInput>): OrderSnapshot {
-    const updated = orderOf(this.orders, supplyId, orderId).update(changes, this.clock.now());
-    this.orders.save(updated);
+  async execute(supplyId: string, orderId: string, changes: Partial<OrderInput>): Promise<OrderSnapshot> {
+    const updated = (await orderOf(this.orders, supplyId, orderId)).update(changes, this.clock.now());
+    await this.orders.save(updated);
     return updated.toSnapshot();
   }
 }
@@ -72,8 +72,8 @@ export class UpdateOrder {
 export class DeleteOrder {
   constructor(private readonly orders: OrderRepository) {}
 
-  execute(supplyId: string, orderId: string): void {
-    this.orders.delete(orderOf(this.orders, supplyId, orderId).id);
+  async execute(supplyId: string, orderId: string): Promise<void> {
+    await this.orders.delete((await orderOf(this.orders, supplyId, orderId)).id);
   }
 }
 

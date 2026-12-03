@@ -7,8 +7,8 @@ import { crudUseCases, type UseCaseDeps } from '../shared/crud';
 import { guarded, saveErrors } from '../shared/errors';
 import { customerNotFound } from '../customer/customer-use-cases';
 
-function requireCustomer(customers: CustomerRepository, customerId: string): void {
-  if (!customers.findById(customerId)) throw customerNotFound();
+async function requireCustomer(customers: CustomerRepository, customerId: string): Promise<void> {
+  if (!(await customers.findById(customerId))) throw customerNotFound();
 }
 
 /** Eventos de un cliente (pestaña Eventos de la cuenta) */
@@ -18,8 +18,8 @@ export class ListCustomerEvents {
     private readonly events: EventRepository,
   ) {}
 
-  execute(customerId: string): EventView[] {
-    requireCustomer(this.customers, customerId);
+  async execute(customerId: string): Promise<EventView[]> {
+    await requireCustomer(this.customers, customerId);
     return this.events.findByCustomer(customerId);
   }
 }
@@ -30,11 +30,11 @@ export class LinkCustomerEvents {
     private readonly events: EventRepository,
   ) {}
 
-  execute(customerId: string, eventIds: readonly string[]): { linked: number } {
+  async execute(customerId: string, eventIds: readonly string[]): Promise<{ linked: number }> {
     if (eventIds.length === 0) throw new ValidationError({ eventIds: ['Debe seleccionar al menos un evento.'] });
-    requireCustomer(this.customers, customerId);
+    await requireCustomer(this.customers, customerId);
 
-    const linked = guarded(
+    const linked = await guarded(
       () => this.events.linkCustomer(customerId, eventIds),
       saveErrors({ duplicate: 'El evento ya está vinculado.', reference: () => new NotFoundError('Uno de los eventos no existe.') }),
     );
@@ -46,8 +46,8 @@ export class LinkCustomerEvents {
 export class UnlinkCustomerEvent {
   constructor(private readonly events: EventRepository) {}
 
-  execute(customerId: string, eventId: string): void {
-    if (!this.events.unlinkCustomer(customerId, eventId)) {
+  async execute(customerId: string, eventId: string): Promise<void> {
+    if (!(await this.events.unlinkCustomer(customerId, eventId))) {
       throw new NotFoundError('El evento no está vinculado al cliente.');
     }
   }

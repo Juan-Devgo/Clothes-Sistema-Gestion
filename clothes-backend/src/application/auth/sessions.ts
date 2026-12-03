@@ -22,7 +22,7 @@ export class Login {
     const attemptsKey = `login:${email}`;
     if (!limiter.consume(attemptsKey)) throw tooManyAttempts();
 
-    let user = users.findByEmail(email);
+    let user = await users.findByEmail(email);
     if (!user) {
       // Mismo costo que una verificación: el tiempo no revela si el correo existe.
       await hasher.hash(password);
@@ -47,9 +47,9 @@ export class Login {
 
     if (rehashed) user = user.withPasswordHash(rehashed, now);
     const current = user;
-    tx.run(() => {
-      if (rehashed) users.save(current);
-      sessions.save(session);
+    await tx.run(async () => {
+      if (rehashed) await users.save(current);
+      await sessions.save(session);
     });
 
     return { token, expiresAt: session.expiresAt, user: current.toPublic() };
@@ -60,20 +60,20 @@ export class Login {
 export class AuthenticateSession {
   constructor(private readonly deps: Pick<AuthDeps, 'users' | 'sessions' | 'digest' | 'clock'>) {}
 
-  execute(token: string | undefined): AuthContext {
+  async execute(token: string | undefined): Promise<AuthContext> {
     if (!token) throw noSession();
     const { users, sessions, digest, clock } = this.deps;
 
     const tokenHash = digest.digest(token);
-    const session = sessions.findByTokenHash(tokenHash);
+    const session = await sessions.findByTokenHash(tokenHash);
     if (!session) throw noSession();
 
     if (session.isExpired(clock.now())) {
-      sessions.deleteByTokenHash(tokenHash);
+      await sessions.deleteByTokenHash(tokenHash);
       throw noSession();
     }
 
-    const user = users.findById(session.userId);
+    const user = await users.findById(session.userId);
     if (!user) throw noSession();
 
     return { user: user.toPublic(), sessionId: session.id };
@@ -83,7 +83,7 @@ export class AuthenticateSession {
 export class Logout {
   constructor(private readonly deps: Pick<AuthDeps, 'sessions' | 'digest'>) {}
 
-  execute(token: string | undefined): void {
-    if (token) this.deps.sessions.deleteByTokenHash(this.deps.digest.digest(token));
+  async execute(token: string | undefined): Promise<void> {
+    if (token) await this.deps.sessions.deleteByTokenHash(this.deps.digest.digest(token));
   }
 }

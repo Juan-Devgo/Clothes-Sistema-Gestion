@@ -14,11 +14,11 @@ export interface AccountRecord {
  * unidades pagadas y los estados efectivos de ventas y cuenta.
  */
 export interface LedgerRepository {
-  account(accountId: string): AccountRecord | null;
-  accountOfCustomer(customerId: string): AccountRecord | null;
+  account(accountId: string): Promise<AccountRecord | null>;
+  accountOfCustomer(customerId: string): Promise<AccountRecord | null>;
   /** Ventas del cliente, sus detalles, los sueltos de la cuenta y sus abonos */
-  book(account: AccountRecord): LedgerInput;
-  setPaidUnits(changes: readonly PaidUnitsChange[], now: Date): void;
-  setSaleState(saleId: string, state: SaleState, now: Date): void;
-  setAccountState(accountId: string, state: AccountState, now: Date): void;
+  book(account: AccountRecord): Promise<LedgerInput>;
+  setPaidUnits(changes: readonly PaidUnitsChange[], now: Date): Promise<void>;
+  setSaleState(saleId: string, state: SaleState, now: Date): Promise<void>;
+  setAccountState(accountId: string, state: AccountState, now: Date): Promise<void>;
 }

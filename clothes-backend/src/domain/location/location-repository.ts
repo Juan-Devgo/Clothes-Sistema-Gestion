@@ -9,13 +9,13 @@ export interface LocationRepository {
    * Inserta la ubicación si es nueva o la reemplaza si ya existe.
    * @throws DuplicateKeyError si el código o el nombre ya los usa otra.
    */
-  save(location: Location): void;
+  save(location: Location): Promise<void>;
 
-  findById(id: string): Location | null;
+  findById(id: string): Promise<Location | null>;
 
   /** Todas, ordenadas por nombre (`label`) ascendente */
-  findAll(): Location[];
+  findAll(): Promise<Location[]>;
 
   /** `true` si había algo que borrar */
-  delete(id: string): boolean;
+  delete(id: string): Promise<boolean>;
 }

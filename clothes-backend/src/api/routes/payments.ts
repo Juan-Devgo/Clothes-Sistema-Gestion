@@ -11,10 +11,10 @@ export function paymentRoutes(payments: Container['payments']) {
   return new Hono()
     .patch('/:id', async (c) => {
       const body = await readJson(c, changesBody);
-      return c.json({ data: payments.update.execute(c.req.param('id'), body) });
+      return c.json({ data: await payments.update.execute(c.req.param('id'), body) });
     })
-    .delete('/:id', (c) => {
-      payments.delete.execute(c.req.param('id'));
+    .delete('/:id', async (c) => {
+      await payments.delete.execute(c.req.param('id'));
       return c.body(null, 204);
     });
 }

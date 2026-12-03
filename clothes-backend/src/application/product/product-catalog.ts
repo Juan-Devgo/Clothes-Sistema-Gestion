@@ -11,23 +11,23 @@ export class ProductCatalog {
 
   constructor(private readonly repository: CatalogRepository) {}
 
-  private load() {
-    this.cached ??= { categories: this.repository.categories(), subcategories: this.repository.subcategories() };
+  private async load() {
+    this.cached ??= { categories: await this.repository.categories(), subcategories: await this.repository.subcategories() };
     return this.cached;
   }
 
-  categories(): ProductCategory[] {
-    return this.load().categories;
+  async categories(): Promise<ProductCategory[]> {
+    return (await this.load()).categories;
   }
 
-  subcategories(): ProductSubcategory[] {
-    return this.load().subcategories;
+  async subcategories(): Promise<ProductSubcategory[]> {
+    return (await this.load()).subcategories;
   }
 
   /** La categoría debe existir y la subcategoría, existir y ser de esa categoría */
-  check(product: Product): Product {
+  async check(product: Product): Promise<Product> {
     const { categoryCode, subcategoryCode } = product.toSnapshot();
-    const { categories, subcategories } = this.load();
+    const { categories, subcategories } = await this.load();
     const errors: FieldErrors = {};
 
     if (categoryCode !== null && !categories.some((category) => category.code === categoryCode)) {

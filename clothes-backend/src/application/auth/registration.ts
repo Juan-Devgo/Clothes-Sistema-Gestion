@@ -33,25 +33,25 @@ export class RequestRegistration {
     const { users, pending, codes, hasher, secrets, digest, mailer, limiter, tx, ids, clock, config } = this.deps;
 
     if (!limiter.consume(`register:${email}`)) throw tooManyAttempts();
-    if (users.findByEmail(email)) throw emailAlreadyRegistered();
-    if (users.existsByUsername(username)) throw usernameTaken();
+    if (await users.findByEmail(email)) throw emailAlreadyRegistered();
+    if (await users.existsByUsername(username)) throw usernameTaken();
 
     const passwordHash = await hasher.hash(password);
     const code = secrets.verificationCode();
     const now = clock.now();
     const authCode = AuthCode.issue({ id: ids.next(), email, purpose: 'REGISTER', codeHash: digest.digest(code), now });
 
-    tx.run(() => {
-      pending.save(PendingRegistration.create({ id: ids.next(), username, email, passwordHash, now }));
-      codes.revokeUnused(email, 'REGISTER', now);
-      codes.save(authCode);
+    await tx.run(async () => {
+      await pending.save(PendingRegistration.create({ id: ids.next(), username, email, passwordHash, now }));
+      await codes.revokeUnused(email, 'REGISTER', now);
+      await codes.save(authCode);
     });
 
     try {
       await mailer.send(registrationApprovalEmail({ to: config.adminEmail, username, email, code }));
     } catch (error) {
       // Nadie recibió el código: que no quede uno vivo.
-      codes.revokeUnused(email, 'REGISTER', clock.now());
+      await codes.revokeUnused(email, 'REGISTER', clock.now());
       throw new ExternalServiceError('Error enviando el correo de verificación.', { cause: error });
     }
 
@@ -67,21 +67,22 @@ export class VerifyRegistration {
     this.verifier = new CodeVerifier(deps);
   }
 
-  execute(input: VerifyCodeInput): PublicUser {
+  async execute(input: VerifyCodeInput): Promise<PublicUser> {
     const { email, code } = parseOrThrow(verifyCodeSchema, input);
-    const { pending, codes, users, tx, ids, clock } = this.deps;
+    const { pending, users, tx, ids, clock } = this.deps;
 
-    const request = pending.findByEmail(email);
+    const request = await pending.findByEmail(email);
     if (!request || request.isExpired(clock.now())) throw invalidCode();
 
-    const record = this.verifier.check(email, 'REGISTER', code);
+    const record = await this.verifier.check(email, 'REGISTER', code);
     const now = clock.now();
     const user = request.toUser(ids.next(), now);
 
-    tx.run(() => {
-      codes.save(record.markUsed(now));
-      withUserConflicts(() => users.save(user));
-      pending.deleteByEmail(email);
+    await tx.run(async () => {
+      // Entre `check` y aquí hubo `await`: el código se gasta solo si sigue sin gastar
+      await this.verifier.spend(record, now);
+      await withUserConflicts(() => users.save(user));
+      await pending.deleteByEmail(email);
     });
 
     return user.toPublic();

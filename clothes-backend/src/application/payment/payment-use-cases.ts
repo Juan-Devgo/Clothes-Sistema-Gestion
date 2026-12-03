@@ -25,23 +25,23 @@ function checkFits(ledger: AccountLedger, payment: Pick<PaymentRecord, 'saleId'>
  * Portado de `clothes/actions/account-payments.ts`.
  */
 export function buildPaymentUseCases({ sales, ledgers, ledger, tx, clock, ids }: MovementDeps) {
-  const find = (paymentId: string): PaymentRecord => {
-    const payment = sales.findPayment(paymentId);
+  const find = async (paymentId: string): Promise<PaymentRecord> => {
+    const payment = await sales.findPayment(paymentId);
     if (!payment) throw paymentNotFound();
     return payment;
   };
 
   return {
     list: {
-      execute: (accountId: string) => sales.paymentsOfAccount(requireAccount(ledgers, accountId).id),
+      execute: async (accountId: string) => sales.paymentsOfAccount((await requireAccount(ledgers, accountId)).id),
     },
     create: {
-      execute(accountId: string, input: NewPaymentInput): PaymentRecord {
+      execute(accountId: string, input: NewPaymentInput): Promise<PaymentRecord> {
         const data = parseNewPayment(input);
-        return tx.run(() => {
-          const account = requireAccount(ledgers, accountId);
-          if (data.saleId) ownSale(sales, account, data.saleId);
-          checkFits(ledger.read(account), data, data.amountMinor);
+        return tx.run(async () => {
+          const account = await requireAccount(ledgers, accountId);
+          if (data.saleId) await ownSale(sales, account, data.saleId);
+          checkFits(await ledger.read(account), data, data.amountMinor);
 
           const stamp = clock.now().toISOString();
           const payment: PaymentRecord = {
@@ -54,21 +54,21 @@ export function buildPaymentUseCases({ sales, ledgers, ledger, tx, clock, ids }:
             createdAt: stamp,
             updatedAt: stamp,
           };
-          sales.savePayment(payment);
-          ledger.sync(account, clock.now());
+          await sales.savePayment(payment);
+          await ledger.sync(account, clock.now());
           return payment;
         });
       },
     },
     update: {
-      execute(paymentId: string, input: PaymentChangesInput): PaymentRecord {
+      execute(paymentId: string, input: PaymentChangesInput): Promise<PaymentRecord> {
         const changes = parsePaymentChanges(input);
-        return tx.run(() => {
-          const payment = find(paymentId);
-          const account = requireAccount(ledgers, payment.accountId);
+        return tx.run(async () => {
+          const payment = await find(paymentId);
+          const account = await requireAccount(ledgers, payment.accountId);
           // Lo que este pago ya aportaba vuelve a estar disponible para el monto nuevo
           if (changes.amountMinor !== undefined) {
-            checkFits(ledger.read(account), payment, changes.amountMinor, payment.amountMinor);
+            checkFits(await ledger.read(account), payment, changes.amountMinor, payment.amountMinor);
           }
 
           const updated: PaymentRecord = {
@@ -77,19 +77,19 @@ export function buildPaymentUseCases({ sales, ledgers, ledger, tx, clock, ids }:
             method: changes.method ?? payment.method,
             updatedAt: clock.now().toISOString(),
           };
-          sales.savePayment(updated);
-          ledger.sync(account, clock.now());
+          await sales.savePayment(updated);
+          await ledger.sync(account, clock.now());
           return updated;
         });
       },
     },
     /** Al quitar el abono la deuda vuelve a subir y se sueltan las unidades que pagaba */
     delete: {
-      execute(paymentId: string): void {
-        tx.run(() => {
-          const payment = find(paymentId);
-          sales.deletePayment(paymentId);
-          ledger.sync(requireAccount(ledgers, payment.accountId), clock.now());
+      async execute(paymentId: string): Promise<void> {
+        await tx.run(async () => {
+          const payment = await find(paymentId);
+          await sales.deletePayment(paymentId);
+          await ledger.sync(await requireAccount(ledgers, payment.accountId), clock.now());
         });
       },
     },

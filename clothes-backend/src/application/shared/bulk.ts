@@ -38,9 +38,9 @@ function rowErrors(index: number, errors: FieldErrors): FieldErrors {
 }
 
 /** Ejecuta el trabajo de una fila; su error sale con la fila (desde 1 en el mensaje) */
-function atRow<T>(index: number, work: () => T): T {
+async function atRow<T>(index: number, work: () => Promise<T>): Promise<T> {
   try {
-    return work();
+    return await work();
   } catch (error) {
     if (error instanceof ValidationError) throw new ValidationError(rowErrors(index, error.fieldErrors), ROW_ERRORS);
     if (error instanceof ConflictError) throw new ConflictError(`Fila ${index + 1}: ${error.message}`);
@@ -49,18 +49,18 @@ function atRow<T>(index: number, work: () => T): T {
 }
 
 /** Construye una entidad por fila y junta los errores de todas antes de escribir */
-function buildRows<C, E>(rows: readonly C[], build: (row: C) => E): E[] {
+async function buildRows<C, E>(rows: readonly C[], build: (row: C) => E | Promise<E>): Promise<E[]> {
   const errors: FieldErrors = {};
   const entities: E[] = [];
 
-  rows.forEach((row, index) => {
+  for (const [index, row] of rows.entries()) {
     try {
-      entities.push(build(row));
+      entities.push(await build(row));
     } catch (error) {
       if (!(error instanceof ValidationError)) throw error;
       Object.assign(errors, rowErrors(index, error.fieldErrors));
     }
-  });
+  }
 
   if (Object.keys(errors).length > 0) throw new ValidationError(errors, ROW_ERRORS);
   return entities;
@@ -76,32 +76,35 @@ export class ImportEntities<E extends Entity<EntitySnapshot>, C, U, V, Q extends
     private readonly deps: UseCaseDeps,
   ) {}
 
-  execute({ rows, mode, confirm }: ImportInput<C>): ImportResult {
+  async execute({ rows, mode, confirm }: ImportInput<C>): Promise<ImportResult> {
     if (rows.length === 0) throw new ValidationError({ rows: ['No hay registros para crear.'] });
 
     const now = this.deps.clock.now();
-    const entities = buildRows(rows, (row) => this.module.create(row, { id: this.deps.ids.next(), now }));
+    const entities = await buildRows(rows, (row) => this.module.create(row, { id: this.deps.ids.next(), now }));
     const { repository } = this.module;
 
     let removed: E[] = [];
-    const result = this.deps.tx.run(() => {
+    const result = await this.deps.tx.run(async () => {
       let deleted = 0;
       if (mode === 'replace') {
-        const total = repository.count();
+        const total = await repository.count();
         if (confirm !== total) {
           throw new ValidationError({
             confirm: [`Para reemplazar, confirme el total actual de registros (${total}).`],
           });
         }
-        if (this.module.onDeleted) removed = repository.findAll();
-        deleted = guarded(() => repository.deleteAll(), this.module.deleteErrors);
+        if (this.module.onDeleted) removed = await repository.findAll();
+        deleted = await guarded(() => repository.deleteAll(), this.module.deleteErrors);
       }
 
-      entities.forEach((entity, index) => atRow(index, () => insert(this.module, entity, now)));
+      // En orden: el índice de la fila va en el error y el borrado previo ya está hecho
+      for (const [index, entity] of entities.entries()) {
+        await atRow(index, () => insert(this.module, entity, now));
+      }
       return { created: entities.length, deleted };
     });
 
-    if (removed.length > 0) this.module.onDeleted?.(removed);
+    if (removed.length > 0) await this.module.onDeleted?.(removed);
     return result;
   }
 }
@@ -118,17 +121,17 @@ export class UpdateMany<E extends Entity<EntitySnapshot>, C, U extends object, V
     private readonly deps: UseCaseDeps,
   ) {}
 
-  execute({ ids, changes }: UpdateManyInput<U>): { updated: number } {
+  async execute({ ids, changes }: UpdateManyInput<U>): Promise<{ updated: number }> {
     requireIds(ids);
     if (Object.keys(changes).length === 0) {
       throw new ValidationError({ changes: ['No hay cambios para aplicar.'] });
     }
 
     const now = this.deps.clock.now();
-    return this.deps.tx.run(() => {
+    return this.deps.tx.run(async () => {
       for (const id of ids) {
-        const updated = this.module.update(entityOf(this.module, id), changes, now);
-        guarded(() => this.module.repository.save(updated), this.module.saveErrors);
+        const updated = await this.module.update(await entityOf(this.module, id), changes, now);
+        await guarded(() => this.module.repository.save(updated), this.module.saveErrors);
       }
       return { updated: ids.length };
     });
@@ -140,17 +143,17 @@ export class DeleteMany<E> {
     private readonly module: {
       repository: Pick<BulkRepository<E>, 'deleteMany' | 'findAll'>;
       deleteErrors?: ErrorTranslator;
-      onDeleted?(entities: E[]): void;
+      onDeleted?(entities: E[]): Promise<void> | void;
     },
   ) {}
 
-  execute(ids: readonly string[]): { deleted: number } {
+  async execute(ids: readonly string[]): Promise<{ deleted: number }> {
     requireIds(ids);
     const { repository, onDeleted } = this.module;
-    const entities = onDeleted ? repository.findAll(ids) : [];
+    const entities = onDeleted ? await repository.findAll(ids) : [];
 
-    const deleted = guarded(() => repository.deleteMany(ids), this.module.deleteErrors);
-    if (entities.length > 0) onDeleted?.(entities);
+    const deleted = await guarded(() => repository.deleteMany(ids), this.module.deleteErrors);
+    if (entities.length > 0) await onDeleted?.(entities);
     return { deleted };
   }
 }
@@ -159,9 +162,9 @@ export class DeleteMany<E> {
 export class ExportEntities<S> {
   constructor(private readonly repository: Pick<BulkRepository<Entity<EntitySnapshot>>, 'findAll'>) {}
 
-  execute(ids?: readonly string[]): S[] {
+  async execute(ids?: readonly string[]): Promise<S[]> {
     // Cada entidad devuelve el snapshot de su módulo
-    return this.repository.findAll(ids).map((entity) => entity.toSnapshot() as S);
+    return (await this.repository.findAll(ids)).map((entity) => entity.toSnapshot() as S);
   }
 }
 

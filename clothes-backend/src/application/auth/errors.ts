@@ -25,9 +25,9 @@ export const wrongCurrentPassword = () =>
   new ValidationError({ currentPassword: ['La contraseña actual es incorrecta.'] });
 
 /** Traduce el choque de unicidad al guardar un usuario */
-export function withUserConflicts<T>(work: () => T): T {
+export async function withUserConflicts<T>(work: () => Promise<T>): Promise<T> {
   try {
-    return work();
+    return await work();
   } catch (error) {
     if (error instanceof DuplicateKeyError) {
       throw error.fields.includes('username') ? usernameTaken() : emailAlreadyRegistered();

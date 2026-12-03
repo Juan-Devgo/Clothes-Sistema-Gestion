@@ -29,11 +29,11 @@ export class ListProductOptions {
     private readonly clock: Clock,
   ) {}
 
-  execute(date?: string): ProductOption[] {
+  async execute(date?: string): Promise<ProductOption[]> {
     const on = parseOrThrow(optionsQuery, { date }).date ?? this.clock.now();
-    const promosByProduct = this.promos.pricingByProduct();
+    const promosByProduct = await this.promos.pricingByProduct();
 
-    return this.products.findAll().map((product) => {
+    return (await this.products.findAll()).map((product) => {
       const { photoKey: _photo, description: _description, ...snapshot } = product.toSnapshot();
       const pricing = resolveProductPricing(
         { price: snapshot.priceMinor, currency: snapshot.currency, promos: promosByProduct.get(snapshot.id) ?? [] },
@@ -52,9 +52,9 @@ class ChangeProductState {
     private readonly change: (product: Product, now: Date) => Product,
   ) {}
 
-  execute(productId: string) {
+  async execute(productId: string) {
     const module = { repository: this.products, notFound: productNotFound };
-    this.products.save(this.change(entityOf(module, productId), this.clock.now()));
+    await this.products.save(this.change(await entityOf(module, productId), this.clock.now()));
     return viewOf(module, productId);
   }
 }

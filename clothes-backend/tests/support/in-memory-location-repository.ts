@@ -6,7 +6,7 @@ import { DuplicateKeyError } from '@/domain/shared/errors';
 export class InMemoryLocationRepository implements LocationRepository {
   private readonly rows = new Map<string, ReturnType<Location['toSnapshot']>>();
 
-  save(location: Location): void {
+  async save(location: Location): Promise<void> {
     const snapshot = location.toSnapshot();
 
     for (const other of this.rows.values()) {
@@ -18,18 +18,18 @@ export class InMemoryLocationRepository implements LocationRepository {
     this.rows.set(snapshot.id, snapshot);
   }
 
-  findById(id: string): Location | null {
+  async findById(id: string): Promise<Location | null> {
     const snapshot = this.rows.get(id);
     return snapshot ? Location.restore(snapshot) : null;
   }
 
-  findAll(): Location[] {
+  async findAll(): Promise<Location[]> {
     return [...this.rows.values()]
       .sort((a, b) => a.label.localeCompare(b.label))
       .map((snapshot) => Location.restore(snapshot));
   }
 
-  delete(id: string): boolean {
+  async delete(id: string): Promise<boolean> {
     return this.rows.delete(id);
   }
 }

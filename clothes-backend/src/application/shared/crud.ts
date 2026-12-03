@@ -11,18 +11,19 @@ import { guarded, type ErrorTranslator } from './errors';
  */
 export interface CrudModule<E extends Entity<EntitySnapshot>, C, U, V, Q extends ListQuery> {
   repository: CrudRepository<E, V, Q>;
-  create(input: C, meta: EntityMeta): E;
-  update(entity: E, changes: U, now: Date): E;
+  /** Puede ser asíncrono si valida contra datos de referencia guardados */
+  create(input: C, meta: EntityMeta): E | Promise<E>;
+  update(entity: E, changes: U, now: Date): E | Promise<E>;
   notFound(): DomainError;
   saveErrors?: ErrorTranslator;
   deleteErrors?: ErrorTranslator;
   /** Lo que se escribe junto con la entidad nueva, en la misma transacción */
-  afterCreate?(entity: E, now: Date): void;
+  afterCreate?(entity: E, now: Date): Promise<void>;
   /**
    * Limpieza fuera de la base (archivos) una vez que el borrado quedó firme.
    * Si el borrado falla, no se llama.
    */
-  onDeleted?(entities: E[]): void;
+  onDeleted?(entities: E[]): Promise<void> | void;
 }
 
 export interface UseCaseDeps {
@@ -33,28 +34,34 @@ export interface UseCaseDeps {
 
 
 /** Vista de lectura de un registro que debe existir */
-export function viewOf<V>(module: { repository: { findView(id: string): V | null }; notFound(): DomainError }, id: string): V {
-  const view = module.repository.findView(id);
+export async function viewOf<V>(
+  module: { repository: { findView(id: string): Promise<V | null> }; notFound(): DomainError },
+  id: string,
+): Promise<V> {
+  const view = await module.repository.findView(id);
   if (!view) throw module.notFound();
   return view;
 }
 
 /** Entidad que debe existir */
-export function entityOf<E>(module: { repository: { findById(id: string): E | null }; notFound(): DomainError }, id: string): E {
-  const entity = module.repository.findById(id);
+export async function entityOf<E>(
+  module: { repository: { findById(id: string): Promise<E | null> }; notFound(): DomainError },
+  id: string,
+): Promise<E> {
+  const entity = await module.repository.findById(id);
   if (!entity) throw module.notFound();
   return entity;
 }
 
 /** Guarda una entidad nueva y lo que la acompaña, de forma atómica */
-export function insert<E extends Entity<EntitySnapshot>>(
+export async function insert<E extends Entity<EntitySnapshot>>(
   module: Pick<CrudModule<E, never, never, unknown, never>, 'repository' | 'saveErrors' | 'afterCreate'>,
   entity: E,
   now: Date,
-): void {
-  guarded(() => {
-    module.repository.save(entity);
-    module.afterCreate?.(entity, now);
+): Promise<void> {
+  await guarded(async () => {
+    await module.repository.save(entity);
+    await module.afterCreate?.(entity, now);
   }, module.saveErrors);
 }
 
@@ -64,11 +71,11 @@ export class CreateEntity<E extends Entity<EntitySnapshot>, C, U, V, Q extends L
     private readonly deps: UseCaseDeps,
   ) {}
 
-  execute(input: C): V {
+  async execute(input: C): Promise<V> {
     const now = this.deps.clock.now();
-    const entity = this.module.create(input, { id: this.deps.ids.next(), now });
+    const entity = await this.module.create(input, { id: this.deps.ids.next(), now });
 
-    this.deps.tx.run(() => insert(this.module, entity, now));
+    await this.deps.tx.run(() => insert(this.module, entity, now));
 
     return viewOf(this.module, entity.id);
   }
@@ -80,27 +87,29 @@ export class UpdateEntity<E extends Entity<EntitySnapshot>, C, U, V, Q extends L
     private readonly clock: Clock,
   ) {}
 
-  execute(id: string, changes: U): V {
-    const updated = this.module.update(entityOf(this.module, id), changes, this.clock.now());
+  async execute(id: string, changes: U): Promise<V> {
+    const updated = await this.module.update(await entityOf(this.module, id), changes, this.clock.now());
 
-    guarded(() => this.module.repository.save(updated), this.module.saveErrors);
+    await guarded(() => this.module.repository.save(updated), this.module.saveErrors);
 
     return viewOf(this.module, id);
   }
 }
 
 export class GetEntity<V> {
-  constructor(private readonly module: { repository: { findView(id: string): V | null }; notFound(): DomainError }) {}
+  constructor(
+    private readonly module: { repository: { findView(id: string): Promise<V | null> }; notFound(): DomainError },
+  ) {}
 
-  execute(id: string): V {
+  execute(id: string): Promise<V> {
     return viewOf(this.module, id);
   }
 }
 
 export class ListEntities<V, Q extends ListQuery> {
-  constructor(private readonly repository: { list(query: Q): Page<V> }) {}
+  constructor(private readonly repository: { list(query: Q): Promise<Page<V>> }) {}
 
-  execute(query: Q): Page<V> {
+  execute(query: Q): Promise<Page<V>> {
     return this.repository.list(query);
   }
 }
@@ -108,20 +117,20 @@ export class ListEntities<V, Q extends ListQuery> {
 export class DeleteEntity<E> {
   constructor(
     private readonly module: {
-      repository: { delete(id: string): boolean; findById(id: string): E | null };
+      repository: { delete(id: string): Promise<boolean>; findById(id: string): Promise<E | null> };
       notFound(): DomainError;
       deleteErrors?: ErrorTranslator;
-      onDeleted?(entities: E[]): void;
+      onDeleted?(entities: E[]): Promise<void> | void;
     },
   ) {}
 
-  execute(id: string): void {
+  async execute(id: string): Promise<void> {
     const { repository, onDeleted } = this.module;
-    const entity = onDeleted ? repository.findById(id) : null;
+    const entity = onDeleted ? await repository.findById(id) : null;
 
-    const deleted = guarded(() => repository.delete(id), this.module.deleteErrors);
+    const deleted = await guarded(() => repository.delete(id), this.module.deleteErrors);
     if (!deleted) throw this.module.notFound();
-    if (entity) onDeleted?.([entity]);
+    if (entity) await onDeleted?.([entity]);
   }
 }
 

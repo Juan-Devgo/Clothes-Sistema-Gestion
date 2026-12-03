@@ -25,14 +25,19 @@ export interface PricedItem {
  * Detalles nuevos con el precio de hoy y la mejor promoción vigente. Los
  * fiados se cargan a la cuenta.
  */
-export function priceDetails(deps: PricingDeps, items: readonly PricedItem[], accountId: string, now: Date): PricedDetail[] {
+export async function priceDetails(
+  deps: PricingDeps,
+  items: readonly PricedItem[],
+  accountId: string,
+  now: Date,
+): Promise<PricedDetail[]> {
   const productIds = [...new Set(items.map((item) => item.productId))];
   if (productIds.length === 0) return [];
 
-  const products = new Map(deps.products.findAll(productIds).map((product) => [product.id, product.toSnapshot()]));
+  const products = new Map((await deps.products.findAll(productIds)).map((product) => [product.id, product.toSnapshot()]));
   if (products.size !== productIds.length) throw new ValidationError({ items: ['Uno de los productos no existe.'] });
 
-  const promos = deps.promos.pricingByProduct(productIds);
+  const promos = await deps.promos.pricingByProduct(productIds);
   const stamp = now.toISOString();
 
   return items.map((item) => {

@@ -1,14 +1,15 @@
-import type { Database } from 'bun:sqlite';
 import type { TransactionRunner } from '@/domain/shared/ports';
+import type { SqliteGate } from './sqlite-gate';
 
 /**
- * `db.transaction` de bun:sqlite: BEGIN/COMMIT y ROLLBACK si el trabajo lanza.
- * Anidado, usa SAVEPOINT, así que un caso de uso puede llamar a otro.
+ * Transacciones sobre SQLite: BEGIN/COMMIT y ROLLBACK si el trabajo rechaza.
+ * Las serializa la puerta de la conexión (ver `SqliteGate`); un `run` anidado
+ * dentro de otro solo ejecuta el trabajo.
  */
 export class SqliteTransactionRunner implements TransactionRunner {
-  constructor(private readonly db: Database) {}
+  constructor(private readonly gate: SqliteGate) {}
 
-  run<T>(work: () => T): T {
-    return this.db.transaction(work)();
+  run<T>(work: () => Promise<T>): Promise<T> {
+    return this.gate.transaction(work);
   }
 }

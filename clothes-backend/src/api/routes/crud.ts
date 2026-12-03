@@ -20,7 +20,7 @@ export const shape = {
 };
 
 interface UseCase<A extends unknown[], R> {
-  execute(...args: A): R;
+  execute(...args: A): Promise<R>;
 }
 
 export interface CrudUseCases<C, U, V, Q extends ListQuery> {
@@ -66,12 +66,14 @@ function bulkRoutes<C, U>(app: Hono, useCases: BulkUseCases<C, U>, create: z.Zod
   const deleteManyBody = z.object({ ids: shape.ids });
 
   app
-    .get('/export', (c) => c.json({ data: useCases.export.execute(idsParam(c)) }))
-    .post('/import', async (c) => c.json({ data: useCases.import.execute(await readJson(c, importBody)) }, 201))
-    .patch('/bulk', async (c) => c.json({ data: useCases.updateMany.execute(await readJson(c, updateManyBody)) }))
+    .get('/export', async (c) => c.json({ data: await useCases.export.execute(idsParam(c)) }))
+    .post('/import', async (c) => c.json({ data: await useCases.import.execute(await readJson(c, importBody)) }, 201))
+    .patch('/bulk', async (c) =>
+      c.json({ data: await useCases.updateMany.execute(await readJson(c, updateManyBody)) }),
+    )
     .delete('/bulk', async (c) => {
       const { ids } = await readJson(c, deleteManyBody);
-      return c.json({ data: useCases.deleteMany.execute(ids) });
+      return c.json({ data: await useCases.deleteMany.execute(ids) });
     });
 }
 
@@ -86,15 +88,15 @@ export function resourceRoutes<C, U, V, Q extends ListQuery>(
   if (options.bulk) bulkRoutes(app, options.bulk, options.create, options.update);
 
   app
-    .get('/', (c) => c.json(useCases.list.execute(parseListQuery(options.list, c.req.query()) as Q)))
-    .get('/:id', (c) => c.json({ data: useCases.get.execute(c.req.param('id')) }))
-    .post('/', async (c) => c.json({ data: useCases.create.execute(await readJson(c, options.create)) }, 201))
+    .get('/', async (c) => c.json(await useCases.list.execute(parseListQuery(options.list, c.req.query()) as Q)))
+    .get('/:id', async (c) => c.json({ data: await useCases.get.execute(c.req.param('id')) }))
+    .post('/', async (c) => c.json({ data: await useCases.create.execute(await readJson(c, options.create)) }, 201))
     .patch('/:id', async (c) => {
       const body = await readJson(c, options.update);
-      return c.json({ data: useCases.update.execute(c.req.param('id'), body) });
+      return c.json({ data: await useCases.update.execute(c.req.param('id'), body) });
     })
-    .delete('/:id', (c) => {
-      useCases.delete.execute(c.req.param('id'));
+    .delete('/:id', async (c) => {
+      await useCases.delete.execute(c.req.param('id'));
       return c.body(null, 204);
     });
 

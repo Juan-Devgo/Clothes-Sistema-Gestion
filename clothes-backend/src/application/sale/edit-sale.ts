@@ -11,7 +11,7 @@ import { priceDetails } from './price-details';
 type SaleItems = NonNullable<ReturnType<typeof parseSaleChanges>['items']>;
 
 export interface EditSaleDeps extends MovementDeps {
-  view: (saleId: string) => SaleView;
+  view: (saleId: string) => Promise<SaleView>;
   notFound: () => NotFoundError;
 }
 
@@ -31,36 +31,36 @@ function formatDay(date: Date): string {
 export class UpdateSale {
   constructor(private readonly deps: EditSaleDeps) {}
 
-  execute(saleId: string, input: SaleChangesInput): SaleView {
+  async execute(saleId: string, input: SaleChangesInput): Promise<SaleView> {
     const changes = parseSaleChanges(input);
 
-    this.deps.tx.run(() => {
-      const sale = this.find(saleId);
-      const account = accountOfCustomer(this.deps.ledgers, sale.customerId);
+    await this.deps.tx.run(async () => {
+      const sale = await this.find(saleId);
+      const account = await accountOfCustomer(this.deps.ledgers, sale.customerId);
       const now = this.deps.clock.now();
 
-      if (changes.items) this.replaceItems(sale, changes.items, account, now);
-      this.deps.sales.save({
+      if (changes.items) await this.replaceItems(sale, changes.items, account, now);
+      await this.deps.sales.save({
         ...sale,
         method: changes.method ?? sale.method,
         description: changes.description ?? sale.description,
         adjustmentMinor: changes.adjustmentMinor ?? sale.adjustmentMinor,
         updatedAt: now.toISOString(),
       });
-      this.deps.ledger.sync(account, now);
+      await this.deps.ledger.sync(account, now);
     });
 
     return this.deps.view(saleId);
   }
 
-  private find(saleId: string): SaleRecord {
-    const sale = this.deps.sales.findById(saleId);
+  private async find(saleId: string): Promise<SaleRecord> {
+    const sale = await this.deps.sales.findById(saleId);
     if (!sale) throw this.deps.notFound();
     return sale;
   }
 
-  private replaceItems(sale: SaleRecord, items: SaleItems, account: AccountRecord, now: Date): void {
-    const current = new Map(this.deps.sales.details(sale.id).map((detail) => [detail.id, detail]));
+  private async replaceItems(sale: SaleRecord, items: SaleItems, account: AccountRecord, now: Date): Promise<void> {
+    const current = new Map((await this.deps.sales.details(sale.id)).map((detail) => [detail.id, detail]));
     const stamp = now.toISOString();
 
     const kept: DetailRecord[] = items.flatMap(({ id, quantity, state }) => {
@@ -80,16 +80,17 @@ export class UpdateSale {
       ];
     });
 
-    const fresh = priceDetails(
+    const priced = await priceDetails(
       this.deps,
       items.filter((item) => item.id === undefined),
       account.id,
       now,
-    ).map((detail) => ({ ...detail, saleId: sale.id }));
+    );
+    const fresh = priced.map((detail) => ({ ...detail, saleId: sale.id }));
 
     const keptIds = new Set(kept.map((detail) => detail.id));
-    this.deps.sales.deleteDetails([...current.keys()].filter((id) => !keptIds.has(id)));
-    this.deps.sales.saveDetails([...kept, ...fresh]);
+    await this.deps.sales.deleteDetails([...current.keys()].filter((id) => !keptIds.has(id)));
+    await this.deps.sales.saveDetails([...kept, ...fresh]);
   }
 }
 
@@ -101,9 +102,9 @@ export class UpdateSale {
 export class AppendSaleNote {
   constructor(private readonly deps: EditSaleDeps) {}
 
-  execute(saleId: string, input: SaleNoteInput): SaleView {
+  async execute(saleId: string, input: SaleNoteInput): Promise<SaleView> {
     const note = parseSaleNote(input);
-    const sale = this.deps.sales.findById(saleId);
+    const sale = await this.deps.sales.findById(saleId);
     if (!sale) throw this.deps.notFound();
 
     const now = this.deps.clock.now();
@@ -114,7 +115,7 @@ export class AppendSaleNote {
       note.description,
     ].join('\n');
 
-    this.deps.sales.save({
+    await this.deps.sales.save({
       ...sale,
       description: sale.description ? `${sale.description}\n${entry}` : entry,
       updatedAt: now.toISOString(),

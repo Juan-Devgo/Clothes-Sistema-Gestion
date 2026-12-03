@@ -9,9 +9,16 @@ import {
 /** Traduce un error de persistencia al que ve el usuario; el resto pasa igual */
 export type ErrorTranslator = (error: unknown) => unknown;
 
-export function guarded<T>(work: () => T, translate: ErrorTranslator = (error) => error): T {
+/**
+ * Corre el trabajo y traduce lo que lance. Espera el resultado dentro del
+ * `try`: sin `await`, el rechazo de una promesa no pasaría por el `catch`.
+ */
+export async function guarded<T>(
+  work: () => Promise<T> | T,
+  translate: ErrorTranslator = (error) => error,
+): Promise<T> {
   try {
-    return work();
+    return await work();
   } catch (error) {
     throw translate(error);
   }

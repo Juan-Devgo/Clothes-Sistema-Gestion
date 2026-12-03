@@ -12,10 +12,10 @@
  *     dependía del orden en que Strapi devolvía las filas);
  *   - el saldo de la cuenta (`amount` en Strapi) es el que da su libro.
  */
-import type { Database } from 'bun:sqlite';
 import type { Container } from '@/container';
 import type { CurrencyCode } from '@/domain/shared/money';
 import { ACCOUNT_STATES, PAYMENT_METHODS, PRODUCT_STATES, SALE_STATES, SUPPLY_STATES } from '@/domain/catalog/states';
+import type { TestDatabase } from './engines';
 
 type Range = 'today' | 'week' | 'month' | 'semester' | 'year';
 
@@ -125,39 +125,40 @@ interface Row {
   [key: string]: string | number | null;
 }
 
-const all = (db: Database, sql: string) => db.query<Row, []>(sql).all();
+const all = (db: TestDatabase, sql: string) => db.query<Row>(sql);
 
-export function legacyDashboard(db: Database, c: Container, now: Date, params: LegacyParams) {
+export async function legacyDashboard(db: TestDatabase, c: Container, now: Date, params: LegacyParams) {
   const window = getWindow(params.range, now);
   const today = toDayKey(now);
 
-  const details = all(db, 'SELECT * FROM product_details');
-  const products = all(
+  const details = await all(db, 'SELECT * FROM product_details');
+  const products = await all(
     db,
     'SELECT p.*, c.label AS category_label FROM products p LEFT JOIN product_categories c ON c.code = p.category_code',
   );
   const productById = new Map(products.map((p) => [p.id, p]));
-  const sales = all(db, 'SELECT * FROM sales').map((s) => {
+  const sales = (await all(db, 'SELECT * FROM sales')).map((s) => {
     const own = details.filter((d) => d.sale_id === s.id);
     const amount =
       Number(s.adjustment_minor) + own.reduce((t, d) => t + Number(d.unit_price_minor) * Number(d.quantity), 0);
     return Object.assign(s, { amount, details: own });
   });
-  const accounts = all(db, 'SELECT * FROM accounts').map((a) =>
-    Object.assign(a, { amount: c.accounts.get.execute(String(a.id)).balance }),
-  );
-  const customers = all(db, 'SELECT * FROM customers').map((cu) =>
+  const accounts: (Row & { amount: number })[] = [];
+  for (const a of await all(db, 'SELECT * FROM accounts')) {
+    accounts.push(Object.assign(a, { amount: (await c.accounts.get.execute(String(a.id))).balance }));
+  }
+  const customers = (await all(db, 'SELECT * FROM customers')).map((cu) =>
     Object.assign(cu, { account: accounts.find((a) => a.customer_id === cu.id) ?? null }),
   );
-  const eventCustomers = all(db, 'SELECT * FROM event_customers');
-  const eventProducts = all(db, 'SELECT * FROM event_products');
-  const payments = all(db, 'SELECT * FROM account_payments');
-  const promos = all(db, 'SELECT * FROM promos');
-  const productPromos = all(db, 'SELECT * FROM product_promos');
-  const events = all(db, 'SELECT * FROM events');
-  const orders = all(db, 'SELECT * FROM orders');
-  const supplies = all(db, 'SELECT * FROM supplies');
-  const suppliers = all(db, 'SELECT * FROM suppliers').map((s) =>
+  const eventCustomers = await all(db, 'SELECT * FROM event_customers');
+  const eventProducts = await all(db, 'SELECT * FROM event_products');
+  const payments = await all(db, 'SELECT * FROM account_payments');
+  const promos = await all(db, 'SELECT * FROM promos');
+  const productPromos = await all(db, 'SELECT * FROM product_promos');
+  const events = await all(db, 'SELECT * FROM events');
+  const orders = await all(db, 'SELECT * FROM orders');
+  const supplies = await all(db, 'SELECT * FROM supplies');
+  const suppliers = (await all(db, 'SELECT * FROM suppliers')).map((s) =>
     Object.assign(s, {
       orders_count: orders.filter((o) => supplies.some((su) => su.id === o.supply_id && su.supplier_id === s.id)).length,
     }),
@@ -418,4 +419,4 @@ export function legacyDashboard(db: Database, c: Container, now: Date, params: L
   };
 }
 
-export type LegacyDashboard = ReturnType<typeof legacyDashboard>;
+export type LegacyDashboard = Awaited<ReturnType<typeof legacyDashboard>>;

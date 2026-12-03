@@ -11,10 +11,10 @@ export function detailRoutes(details: Container['details']) {
   return new Hono()
     .put('/:id/paid-units', async (c) => {
       const body = await readJson(c, paidUnitsBody);
-      return c.json({ data: details.setPaidUnits.execute(c.req.param('id'), body) });
+      return c.json({ data: await details.setPaidUnits.execute(c.req.param('id'), body) });
     })
-    .delete('/:id', (c) => {
-      details.delete.execute(c.req.param('id'));
+    .delete('/:id', async (c) => {
+      await details.delete.execute(c.req.param('id'));
       return c.body(null, 204);
     });
 }

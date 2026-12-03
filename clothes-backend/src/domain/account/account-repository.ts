@@ -10,5 +10,5 @@ export interface NewAccount {
  * con las ventas.
  */
 export interface AccountRepository {
-  open(account: NewAccount): void;
+  open(account: NewAccount): Promise<void>;
 }

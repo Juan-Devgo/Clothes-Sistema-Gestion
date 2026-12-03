@@ -11,7 +11,7 @@ import type { EmailMessage, Mailer, RateLimiter, TransactionRunner } from '@/dom
 export class InMemoryUserRepository implements UserRepository {
   readonly rows = new Map<string, UserSnapshot>();
 
-  save(user: User): void {
+  async save(user: User): Promise<void> {
     const snapshot = user.toSnapshot();
     for (const other of this.rows.values()) {
       if (other.id === snapshot.id) continue;
@@ -21,17 +21,17 @@ export class InMemoryUserRepository implements UserRepository {
     this.rows.set(snapshot.id, snapshot);
   }
 
-  findById(id: string): User | null {
+  async findById(id: string): Promise<User | null> {
     const row = this.rows.get(id);
     return row ? User.restore(row) : null;
   }
 
-  findByEmail(email: string): User | null {
+  async findByEmail(email: string): Promise<User | null> {
     const row = [...this.rows.values()].find((u) => u.email === email.toLowerCase());
     return row ? User.restore(row) : null;
   }
 
-  existsByUsername(username: string): boolean {
+  async existsByUsername(username: string): Promise<boolean> {
     return [...this.rows.values()].some((u) => u.username === username);
   }
 }
@@ -39,20 +39,20 @@ export class InMemoryUserRepository implements UserRepository {
 export class InMemorySessionRepository implements SessionRepository {
   readonly rows = new Map<string, SessionSnapshot>();
 
-  save(session: Session): void {
+  async save(session: Session): Promise<void> {
     this.rows.set(session.id, session.toSnapshot());
   }
 
-  findByTokenHash(tokenHash: string): Session | null {
+  async findByTokenHash(tokenHash: string): Promise<Session | null> {
     const row = [...this.rows.values()].find((s) => s.tokenHash === tokenHash);
     return row ? Session.restore(row) : null;
   }
 
-  deleteByTokenHash(tokenHash: string): void {
+  async deleteByTokenHash(tokenHash: string): Promise<void> {
     for (const [id, row] of this.rows) if (row.tokenHash === tokenHash) this.rows.delete(id);
   }
 
-  deleteByUser(userId: string, exceptSessionId?: string): number {
+  async deleteByUser(userId: string, exceptSessionId?: string): Promise<number> {
     let count = 0;
     for (const [id, row] of this.rows) {
       if (row.userId === userId && id !== exceptSessionId) {
@@ -67,40 +67,47 @@ export class InMemorySessionRepository implements SessionRepository {
 export class InMemoryAuthCodeRepository implements AuthCodeRepository {
   readonly rows = new Map<string, AuthCodeSnapshot>();
 
-  save(code: AuthCode): void {
+  async save(code: AuthCode): Promise<void> {
     this.rows.set(code.id, code.toSnapshot());
   }
 
-  findLatestUnused(email: string, purpose: AuthCodePurpose): AuthCode | null {
+  async findLatestUnused(email: string, purpose: AuthCodePurpose): Promise<AuthCode | null> {
     const rows = [...this.rows.values()]
       .filter((c) => c.email === email && c.purpose === purpose && c.usedAt === null)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
     return rows[0] ? AuthCode.restore(rows[0]) : null;
   }
 
-  revokeUnused(email: string, purpose: AuthCodePurpose, now: Date): void {
+  async revokeUnused(email: string, purpose: AuthCodePurpose, now: Date): Promise<void> {
     for (const row of this.rows.values()) {
       if (row.email === email && row.purpose === purpose && row.usedAt === null) {
         row.usedAt = now.toISOString();
       }
     }
   }
+
+  async spend(code: AuthCode, now: Date): Promise<boolean> {
+    const row = this.rows.get(code.id);
+    if (!row || row.usedAt !== null) return false;
+    row.usedAt = now.toISOString();
+    return true;
+  }
 }
 
 export class InMemoryPendingRegistrationRepository implements PendingRegistrationRepository {
   readonly rows = new Map<string, PendingRegistrationSnapshot>();
 
-  save(pending: PendingRegistration): void {
+  async save(pending: PendingRegistration): Promise<void> {
     const snapshot = pending.toSnapshot();
     this.rows.set(snapshot.email, snapshot);
   }
 
-  findByEmail(email: string): PendingRegistration | null {
+  async findByEmail(email: string): Promise<PendingRegistration | null> {
     const row = this.rows.get(email);
     return row ? PendingRegistration.restore(row) : null;
   }
 
-  deleteByEmail(email: string): void {
+  async deleteByEmail(email: string): Promise<void> {
     this.rows.delete(email);
   }
 }
@@ -184,7 +191,7 @@ export class FakeRateLimiter implements RateLimiter {
 
 /** Sin base real: ejecuta y ya. Los tests de rollback usan SQLite. */
 export class DirectTransactionRunner implements TransactionRunner {
-  run<T>(work: () => T): T {
+  run<T>(work: () => Promise<T>): Promise<T> {
     return work();
   }
 }

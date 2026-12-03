@@ -36,27 +36,29 @@ export function saleRoutes(sales: Container['sales']) {
   return new Hono()
     .get('/methods', (c) => c.json({ data: sales.methods.execute() }))
     .get('/states', (c) => c.json({ data: sales.states.execute() }))
-    .get('/export', (c) => c.json({ data: sales.export.execute(idsParam(c)) }))
+    .get('/export', async (c) => c.json({ data: await sales.export.execute(idsParam(c)) }))
     .delete('/bulk', async (c) => {
       const { ids } = await readJson(c, deleteManyBody);
-      return c.json({ data: sales.deleteMany.execute(ids) });
+      return c.json({ data: await sales.deleteMany.execute(ids) });
     })
-    .get('/', (c) => c.json(sales.list.execute(parseListQuery(SALE_LIST, c.req.query()) as SaleListQuery)))
+    .get('/', async (c) =>
+      c.json(await sales.list.execute(parseListQuery(SALE_LIST, c.req.query()) as SaleListQuery)),
+    )
     .post('/', async (c) => {
-      const { sale, ...merge } = sales.create.execute(await readJson(c, createBody));
+      const { sale, ...merge } = await sales.create.execute(await readJson(c, createBody));
       return c.json({ data: sale, ...merge }, 201);
     })
-    .get('/:id', (c) => c.json({ data: sales.get.execute(c.req.param('id')) }))
+    .get('/:id', async (c) => c.json({ data: await sales.get.execute(c.req.param('id')) }))
     .patch('/:id', async (c) => {
       const body = await readJson(c, updateBody);
-      return c.json({ data: sales.update.execute(c.req.param('id'), body) });
+      return c.json({ data: await sales.update.execute(c.req.param('id'), body) });
     })
     .post('/:id/notes', async (c) => {
       const body = await readJson(c, noteBody);
-      return c.json({ data: sales.appendNote.execute(c.req.param('id'), body) });
+      return c.json({ data: await sales.appendNote.execute(c.req.param('id'), body) });
     })
-    .delete('/:id', (c) => {
-      sales.delete.execute(c.req.param('id'));
+    .delete('/:id', async (c) => {
+      await sales.delete.execute(c.req.param('id'));
       return c.body(null, 204);
     });
 }

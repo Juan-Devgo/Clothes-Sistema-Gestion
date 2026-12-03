@@ -14,10 +14,10 @@ export class CreateLocation {
     private readonly clock: Clock,
   ) {}
 
-  execute(input: CreateLocationInput): LocationSnapshot {
+  async execute(input: CreateLocationInput): Promise<LocationSnapshot> {
     const location = Location.create(input, { id: this.ids.next(), now: this.clock.now() });
 
-    withLocationConflicts(() => this.locations.save(location));
+    await withLocationConflicts(() => this.locations.save(location));
 
     return location.toSnapshot();
   }

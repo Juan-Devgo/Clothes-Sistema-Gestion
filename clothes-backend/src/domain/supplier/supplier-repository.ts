@@ -5,5 +5,5 @@ import type { Supplier, SUPPLIER_LIST, SupplierOption, SupplierView } from './su
 export interface SupplierRepository
   extends CrudRepository<Supplier, SupplierView, ListQueryOf<typeof SUPPLIER_LIST>> {
   /** Todos, solo id y nombre, por nombre: para los selectores */
-  options(): SupplierOption[];
+  options(): Promise<SupplierOption[]>;
 }

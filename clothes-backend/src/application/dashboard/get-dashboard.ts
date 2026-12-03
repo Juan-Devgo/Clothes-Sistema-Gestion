@@ -27,20 +27,22 @@ export interface DashboardDeps {
 export class GetDashboard {
   constructor(private readonly deps: DashboardDeps) {}
 
-  execute(input: DashboardParamsInput): DashboardData {
+  execute(input: DashboardParamsInput): Promise<DashboardData> {
     const params = parseDashboardParams(input);
     const window = dashboardWindow(params.range, this.deps.clock.now());
 
-    return this.deps.tx.run(() => {
-      const figures = this.deps.dashboard.figures({
+    return this.deps.tx.run(async () => {
+      const figures = await this.deps.dashboard.figures({
         currency: params.currency,
         window,
         unit: bucketUnit(params.range),
         stockLowThreshold: params.stockLowThreshold,
       });
-      const debt = this.deps.dashboard
-        .openAccounts(params.currency)
-        .reduce((total, account) => total + this.deps.ledger.read(account).balance, 0);
+      // Una cuenta tras otra: las lecturas comparten la misma foto de la transacción
+      let debt = 0;
+      for (const account of await this.deps.dashboard.openAccounts(params.currency)) {
+        debt += (await this.deps.ledger.read(account)).balance;
+      }
 
       return buildDashboard(params, window, figures, debt);
     });

@@ -24,20 +24,25 @@ function catalogOptions(catalog: { values: readonly string[]; entries: Record<st
 export function buildSaleUseCases(deps: SaleDeps) {
   const { sales, ledgers, ledger, tx, clock } = deps;
 
-  const view = (saleId: string): SaleView => {
-    const item = sales.findListItem(saleId);
+  const view = async (saleId: string): Promise<SaleView> => {
+    const item = await sales.findListItem(saleId);
     if (!item) throw saleNotFound();
-    const book = ledger.read(accountOfCustomer(ledgers, item.customerId));
-    return { ...item, details: sales.details(saleId), payments: sales.payments(saleId), ledger: balanceOf(book.buckets[saleId]) };
+    const book = await ledger.read(await accountOfCustomer(ledgers, item.customerId));
+    return {
+      ...item,
+      details: await sales.details(saleId),
+      payments: await sales.payments(saleId),
+      ledger: balanceOf(book.buckets[saleId]),
+    };
   };
 
   /** Borrar ventas borra sus detalles y abonos; luego se recalculan las cuentas tocadas */
-  const remove = (found: SaleRecord[], work: () => number): number =>
-    tx.run(() => {
-      const deleted = work();
+  const remove = (found: SaleRecord[], work: () => Promise<number>): Promise<number> =>
+    tx.run(async () => {
+      const deleted = await work();
       const now = clock.now();
       for (const customerId of new Set(found.map((sale) => sale.customerId))) {
-        ledger.sync(accountOfCustomer(ledgers, customerId), now);
+        await ledger.sync(await accountOfCustomer(ledgers, customerId), now);
       }
       return deleted;
     });
@@ -46,8 +51,8 @@ export function buildSaleUseCases(deps: SaleDeps) {
     list: { execute: (query: SaleListQuery) => sales.list(query) },
     /** Pestaña "Compras" de la cuenta; 404 si el cliente no existe */
     ofCustomer: {
-      execute: (customerId: string): SaleListItem[] => {
-        accountOfCustomer(ledgers, customerId);
+      execute: async (customerId: string): Promise<SaleListItem[]> => {
+        await accountOfCustomer(ledgers, customerId);
         return sales.listOfCustomer(customerId);
       },
     },
@@ -56,19 +61,27 @@ export function buildSaleUseCases(deps: SaleDeps) {
     update: new UpdateSale({ ...deps, view, notFound: saleNotFound }),
     appendNote: new AppendSaleNote({ ...deps, view, notFound: saleNotFound }),
     delete: {
-      execute(saleId: string): void {
-        const sale = sales.findById(saleId);
+      async execute(saleId: string): Promise<void> {
+        const sale = await sales.findById(saleId);
         if (!sale) throw saleNotFound();
-        remove([sale], () => Number(sales.delete(saleId)));
+        await remove([sale], async () => Number(await sales.delete(saleId)));
       },
     },
     deleteMany: {
-      execute: (ids: readonly string[]) => ({ deleted: remove(sales.findAll(ids), () => sales.deleteMany(ids)) }),
+      execute: async (ids: readonly string[]) => ({
+        deleted: await remove(await sales.findAll(ids), () => sales.deleteMany(ids)),
+      }),
     },
     // Como el listado (cliente, total, abonado) para que el Excel se entienda solo
     export: {
-      execute: (ids?: readonly string[]): SaleListItem[] =>
-        sales.findAll(ids).flatMap((sale) => sales.findListItem(sale.id) ?? []),
+      execute: async (ids?: readonly string[]): Promise<SaleListItem[]> => {
+        const items: SaleListItem[] = [];
+        for (const sale of await sales.findAll(ids)) {
+          const item = await sales.findListItem(sale.id);
+          if (item) items.push(item);
+        }
+        return items;
+      },
     },
     methods: { execute: () => catalogOptions(PAYMENT_METHODS) },
     states: { execute: () => catalogOptions(SALE_STATES) },

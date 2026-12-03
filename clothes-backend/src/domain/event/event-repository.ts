@@ -9,11 +9,11 @@ export interface EventRepository
    * Vincula los eventos al cliente; los que ya estaban se ignoran. Devuelve
    * cuántos vínculos nuevos hubo. @throws ForeignKeyError si un evento no existe.
    */
-  linkCustomer(customerId: string, eventIds: readonly string[]): number;
+  linkCustomer(customerId: string, eventIds: readonly string[]): Promise<number>;
 
   /** `true` si el vínculo existía */
-  unlinkCustomer(customerId: string, eventId: string): boolean;
+  unlinkCustomer(customerId: string, eventId: string): Promise<boolean>;
 
   /** Eventos del cliente, del más reciente al más antiguo */
-  findByCustomer(customerId: string): EventView[];
+  findByCustomer(customerId: string): Promise<EventView[]>;
 }
