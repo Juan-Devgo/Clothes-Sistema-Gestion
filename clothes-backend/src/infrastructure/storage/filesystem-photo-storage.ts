@@ -1,21 +1,14 @@
 import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { PhotoStorage } from '@/domain/product/photo';
-
-/** Solo nombres simples con extensión de imagen: nada de rutas ni `..` */
-const SAFE_KEY = /^[\w-]+\.(?:jpg|png|gif|webp)$/;
-
-function checked(key: string): string {
-  if (!SAFE_KEY.test(key)) throw new Error(`Nombre de foto inválido: ${key}`);
-  return key;
-}
+import { checkedPhotoKey } from './photo-key';
 
 /** Fotos como archivos en una carpeta local */
 export class FilesystemPhotoStorage implements PhotoStorage {
   constructor(private readonly dir: string) {}
 
   private path(key: string): string {
-    return join(this.dir, checked(key));
+    return join(this.dir, checkedPhotoKey(key));
   }
 
   async save(key: string, bytes: Uint8Array): Promise<void> {
