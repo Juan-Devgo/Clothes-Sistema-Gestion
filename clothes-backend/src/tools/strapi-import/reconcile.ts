@@ -1,4 +1,3 @@
-import type { Database } from 'bun:sqlite';
 import { LedgerSync } from '@/application/ledger/ledger-sync';
 import { SALE_STATES } from '@/domain/catalog/states';
 import {
@@ -10,14 +9,10 @@ import {
 } from '@/domain/ledger/ledger';
 import type { LedgerRepository } from '@/domain/ledger/ledger-repository';
 import { formatMoney, type CurrencyCode } from '@/domain/shared/money';
-import { LedgerDao } from '@/infrastructure/persistence/sqlite/dao/ledger-dao';
-import { SqliteGate } from '@/infrastructure/persistence/sqlite/sqlite-gate';
-import { SqliteStatementRunner } from '@/infrastructure/persistence/sqlite/sqlite-statement-runner';
-import { DaoLedgerRepository } from '@/infrastructure/persistence/shared/repositories/sale-repositories';
 import { currencyOf, legacyBooks, toMinor, type LegacyBook } from './legacy-book';
 import { buildImportPlan, IMPORT_TABLES } from './plan';
 import type { StrapiData, StrapiRecord } from './strapi-source';
-import { countRows, readCatalog } from './target';
+import { countRows, readCatalog, type ImportTarget } from './target';
 
 /**
  * Conciliación: lo que quedó en la base nueva contra lo que había en Strapi.
@@ -48,28 +43,31 @@ const countingIds = () => {
   return { next: () => `id-${++next}` };
 };
 
-function countDifferences(data: StrapiData, target: Database): string[] {
-  const plan = buildImportPlan(data, countingIds(), readCatalog(target));
-  return IMPORT_TABLES.flatMap((table) => {
+async function countDifferences(data: StrapiData, target: ImportTarget): Promise<string[]> {
+  const plan = buildImportPlan(data, countingIds(), await readCatalog(target));
+  const differences: string[] = [];
+  for (const table of IMPORT_TABLES) {
     const expected = plan.rows[table].length;
-    const actual = countRows(target, table);
-    return expected === actual ? [] : [`${table}: se esperaban ${expected} filas y hay ${actual}.`];
-  });
+    const actual = await countRows(target, table);
+    if (expected !== actual) differences.push(`${table}: se esperaban ${expected} filas y hay ${actual}.`);
+  }
+  return differences;
 }
 
 /** Suma por moneda en Strapi (solo lo que se migró) y en la base nueva */
-function sumDifferences<R extends StrapiRecord & { currency: string | null }>(
+async function sumDifferences<R extends StrapiRecord & { currency: string | null }>(
   label: string,
   records: readonly R[],
   amount: (record: R) => number | null,
-  target: Database,
+  target: ImportTarget,
   sql: string,
-): string[] {
+): Promise<string[]> {
   const imported = new Set(
-    target
-      .query<{ doc: string }, []>(`SELECT legacy_document_id AS doc FROM (${sql}) WHERE legacy_document_id IS NOT NULL`)
-      .all()
-      .map((row) => row.doc),
+    (
+      await target.all<{ doc: string }>(
+        `SELECT legacy_document_id AS doc FROM (${sql}) AS t WHERE legacy_document_id IS NOT NULL`,
+      )
+    ).map((row) => row.doc),
   );
   const expected = new Map<CurrencyCode, number>();
   for (const record of records) {
@@ -77,13 +75,13 @@ function sumDifferences<R extends StrapiRecord & { currency: string | null }>(
     const currency = currencyOf(record.currency);
     expected.set(currency, (expected.get(currency) ?? 0) + toMinor(amount(record) ?? 0).minor);
   }
+  // En Postgres `sum` de BIGINT es NUMERIC: se vuelve a BIGINT para que llegue como número
   const actual = new Map(
-    target
-      .query<{ currency: CurrencyCode; total: number }, []>(
-        `SELECT currency, sum(amount) AS total FROM (${sql}) GROUP BY currency`,
+    (
+      await target.all<{ currency: CurrencyCode; total: number }>(
+        `SELECT currency, CAST(sum(amount) AS BIGINT) AS total FROM (${sql}) AS t GROUP BY currency`,
       )
-      .all()
-      .map((row) => [row.currency, row.total]),
+    ).map((row) => [row.currency, row.total]),
   );
   const currencies = new Set([...expected.keys(), ...actual.keys()]);
   return [...currencies].flatMap((currency) => {
@@ -95,37 +93,37 @@ function sumDifferences<R extends StrapiRecord & { currency: string | null }>(
   });
 }
 
-function moneyDifferences(data: StrapiData, target: Database): string[] {
+async function moneyDifferences(data: StrapiData, target: ImportTarget): Promise<string[]> {
   return [
-    ...sumDifferences(
+    ...(await sumDifferences(
       'Precios de productos',
       data.products,
       (product) => Math.max(0, product.price ?? 0),
       target,
       'SELECT legacy_document_id, currency, price_minor AS amount FROM products',
-    ),
-    ...sumDifferences(
+    )),
+    ...(await sumDifferences(
       'Abonos',
       data.payments,
       (payment) => payment.amount,
       target,
       'SELECT legacy_document_id, currency, amount_minor AS amount FROM account_payments',
-    ),
-    ...sumDifferences(
+    )),
+    ...(await sumDifferences(
       'Ajustes de ventas',
       data.sales,
       (sale) => sale.adjustment,
       target,
       'SELECT legacy_document_id, currency, adjustment_minor AS amount FROM sales',
-    ),
+    )),
   ];
 }
 
-async function bookDifferences(book: LegacyBook, target: Database, ledgers: LedgerRepository): Promise<string[]> {
+async function bookDifferences(book: LegacyBook, target: ImportTarget, ledgers: LedgerRepository): Promise<string[]> {
   const who = `Cuenta de ${book.customerName}`;
-  const row = target
-    .query<{ id: string }, { doc: string }>('SELECT id FROM accounts WHERE legacy_document_id = $doc')
-    .get({ doc: book.account.documentId });
+  const [row] = await target.all<{ id: string }>('SELECT id FROM accounts WHERE legacy_document_id = :doc', {
+    doc: book.account.documentId,
+  });
   const account = row && (await ledgers.account(row.id));
   if (!account) return [`${who}: no está en la base nueva.`];
 
@@ -143,16 +141,18 @@ async function bookDifferences(book: LegacyBook, target: Database, ledgers: Ledg
   }
 
   // Los ids nuevos se traducen al documento de Strapi para comparar uno a uno
-  const docOf = (table: string, ids: string[]) =>
-    new Map(
-      ids.map((id) => [
-        id,
-        target
-          .query<{ doc: string | null }, { id: string }>(`SELECT legacy_document_id AS doc FROM ${table} WHERE id = $id`)
-          .get({ id })?.doc ?? id,
-      ]),
-    );
-  const saleDocs = docOf('sales', input.sales.map((sale) => sale.id));
+  const docOf = async (table: string, ids: string[]) => {
+    const docs = new Map<string, string>();
+    for (const id of ids) {
+      const [found] = await target.all<{ doc: string | null }>(
+        `SELECT legacy_document_id AS doc FROM ${table} WHERE id = :id`,
+        { id },
+      );
+      docs.set(id, found?.doc ?? id);
+    }
+    return docs;
+  };
+  const saleDocs = await docOf('sales', input.sales.map((sale) => sale.id));
 
   const expectedAccountState = deriveAccountStateFromLedger(
     legacy,
@@ -170,7 +170,7 @@ async function bookDifferences(book: LegacyBook, target: Database, ledgers: Ledg
     }
   }
 
-  const detailDocs = docOf('product_details', input.details.map((detail) => detail.id));
+  const detailDocs = await docOf('product_details', input.details.map((detail) => detail.id));
   for (const detail of input.details) {
     const entry = legacy.byDetail[detailDocs.get(detail.id)!];
     const paid = ledger.byDetail[detail.id]?.paidUnits;
@@ -185,11 +185,10 @@ async function bookDifferences(book: LegacyBook, target: Database, ledgers: Ledg
   return differences;
 }
 
-export async function reconcile(data: StrapiData, target: Database): Promise<string[]> {
-  const ledgers = new DaoLedgerRepository(new LedgerDao(target), new SqliteStatementRunner(new SqliteGate(target)));
+export async function reconcile(data: StrapiData, target: ImportTarget): Promise<string[]> {
   const books: string[] = [];
-  for (const book of legacyBooks(data)) books.push(...(await bookDifferences(book, target, ledgers)));
-  return [...countDifferences(data, target), ...moneyDifferences(data, target), ...books];
+  for (const book of legacyBooks(data)) books.push(...(await bookDifferences(book, target, target.ledgers)));
+  return [...(await countDifferences(data, target)), ...(await moneyDifferences(data, target)), ...books];
 }
 
 /**

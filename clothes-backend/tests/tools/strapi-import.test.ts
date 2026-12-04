@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import type { Database } from 'bun:sqlite';
 import { mkdtempSync, rmSync, writeFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,8 +6,11 @@ import { openDatabase } from '@/infrastructure/persistence/sqlite/database';
 import { migrate } from '@/infrastructure/persistence/sqlite/migrator';
 import { FilesystemPhotoStorage } from '@/infrastructure/storage/filesystem-photo-storage';
 import { importFromStrapi, type ImportReport } from '@/tools/strapi-import/import-from-strapi';
-import { parseImportArgs, runImport } from '@/tools/strapi-import/cli';
-import { memoryDb } from '../support/sqlite';
+import { describeTarget, parseImportArgs, runImport } from '@/tools/strapi-import/cli';
+import { reconcile } from '@/tools/strapi-import/reconcile';
+import { readStrapi } from '@/tools/strapi-import/strapi-source';
+import { postgresTarget, sqliteTarget, type ImportTarget } from '@/tools/strapi-import/target';
+import { countRows, describeEachEngine, useTestDatabase, type TestDatabase } from '../support/engines';
 import { StrapiFixture } from '../support/strapi-fixture';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
@@ -93,12 +95,14 @@ function seedShop(f: StrapiFixture) {
   f.entity('customers', { first_name: 'Borrador', last_name: 'X', phone: '+573009999999', birthdate: null, email: null, tastes: null }, { published: false });
 }
 
-function count(db: Database, table: string): number {
-  return db.query<{ n: number }, []>(`SELECT count(*) AS n FROM ${table}`).get()!.n;
-}
-
 function imported(report: ImportReport, table: string) {
   return report.tables.find((row) => row.table === table);
+}
+
+/** El destino de la importación sobre la conexión de la base de prueba (la cierra la base) */
+function targetOf(db: TestDatabase): ImportTarget {
+  const { connection } = db;
+  return connection.engine === 'sqlite' ? sqliteTarget(connection.db) : postgresTarget(connection.client);
 }
 
 let dirs: string[] = [];
@@ -125,29 +129,31 @@ afterEach(() => {
   dirs = [];
 });
 
-function run(target: Database) {
+function run(db: TestDatabase) {
   return importFromStrapi({
     source: fixture.db,
-    target,
+    target: targetOf(db),
     uploadsDir: uploads,
     photos: new FilesystemPhotoStorage(photosDir),
     now: NOW,
   });
 }
 
-describe('migración desde Strapi', () => {
-  test('pasa solo lo publicado, sin cuentas huérfanas ni usuarios sin confirmar', async () => {
-    const target = memoryDb();
-    const report = await run(target);
+describeEachEngine('migración desde Strapi', (engine) => {
+  const database = useTestDatabase(engine);
 
-    expect(count(target, 'customers')).toBe(2);
-    expect(count(target, 'accounts')).toBe(2);
-    expect(count(target, 'users')).toBe(1);
-    expect(count(target, 'products')).toBe(3);
-    expect(count(target, 'product_details')).toBe(2);
-    expect(count(target, 'account_payments')).toBe(2);
-    expect(count(target, 'event_customers')).toBe(1);
-    expect(count(target, 'orders')).toBe(1);
+  test('pasa solo lo publicado, sin cuentas huérfanas ni usuarios sin confirmar', async () => {
+    const db = database();
+    const report = await run(db);
+
+    expect(await countRows(db, 'customers')).toBe(2);
+    expect(await countRows(db, 'accounts')).toBe(2);
+    expect(await countRows(db, 'users')).toBe(1);
+    expect(await countRows(db, 'products')).toBe(3);
+    expect(await countRows(db, 'product_details')).toBe(2);
+    expect(await countRows(db, 'account_payments')).toBe(2);
+    expect(await countRows(db, 'event_customers')).toBe(1);
+    expect(await countRows(db, 'orders')).toBe(1);
     expect(imported(report, 'accounts')).toEqual({ table: 'accounts', source: 3, imported: 2 });
     expect(imported(report, 'users')).toEqual({ table: 'users', source: 2, imported: 1 });
     expect(report.warnings).toContain('Cuentas: se omiten 1 sin cliente.');
@@ -155,41 +161,37 @@ describe('migración desde Strapi', () => {
   });
 
   test('fija el precio de cada detalle con la promoción vigente el día que se llevó', async () => {
-    const target = memoryDb();
-    await run(target);
+    const db = database();
+    await run(db);
 
-    const details = target
-      .query<{ list: number; unit: number; promo: string | null; paid: number }, []>(
-        `SELECT list_price_minor AS list, unit_price_minor AS unit, promo_id AS promo, paid_quantity AS paid
-           FROM product_details ORDER BY created_at`,
-      )
-      .all();
-    const promoId = target.query<{ id: string }, []>('SELECT id FROM promos').get()!.id;
+    const details = await db.query<{ list: number; unit: number; promo: string | null; paid: number }>(
+      `SELECT list_price_minor AS list, unit_price_minor AS unit, promo_id AS promo, paid_quantity AS paid
+         FROM product_details ORDER BY created_at`,
+    );
+    const [promo] = await db.query<{ id: string }>('SELECT id FROM promos');
     expect(details).toEqual([
-      { list: 5_000_000, unit: 3_700_000, promo: promoId, paid: 0 },
+      { list: 5_000_000, unit: 3_700_000, promo: promo!.id, paid: 0 },
       // Agosto: la promoción ya venció. Las 3 unidades pagadas se acotan a 1
       { list: 5_000_000, unit: 5_000_000, promo: null, paid: 1 },
     ]);
   });
 
   test('pasa el dinero a unidades mínimas y avisa lo que cambia', async () => {
-    const target = memoryDb();
-    const report = await run(target);
+    const db = database();
+    const report = await run(db);
 
-    const prices = target
-      .query<{ name: string; price: number; currency: string }, []>(
-        'SELECT name, price_minor AS price, currency FROM products ORDER BY name',
-      )
-      .all();
+    const prices = await db.query<{ name: string; price: number; currency: string }>(
+      'SELECT name, price_minor AS price, currency FROM products ORDER BY name',
+    );
     expect(prices).toEqual([
       { name: 'Arete', price: 1_200_013, currency: 'COP' },
       { name: 'Blusa', price: 5_000_000, currency: 'COP' },
       { name: 'Reloj', price: 4_999, currency: 'USD' },
     ]);
-    const sale = target.query<{ adjustment: number; method: string }, []>(
+    const sales = await db.query<{ adjustment: number; method: string }>(
       'SELECT adjustment_minor AS adjustment, method FROM sales',
-    ).get();
-    expect(sale).toEqual({ adjustment: -200_000, method: 'NEQUI' });
+    );
+    expect(sales).toEqual([{ adjustment: -200_000, method: 'NEQUI' }]);
     expect(report.warnings).toContain('Producto "Arete": el precio 12000.125 se redondea a 12000.13.');
     expect(report.warnings).toContain(
       'Productos en USD (1): quedan en USD, que está desactivada; cámbiales el precio a COP. Reloj.',
@@ -201,17 +203,15 @@ describe('migración desde Strapi', () => {
   });
 
   test('la conciliación da 0 diferencias y recalcula los estados con el libro', async () => {
-    const target = memoryDb();
-    const report = await run(target);
+    const db = database();
+    const report = await run(db);
 
     expect(report.differences).toEqual([]);
     // Debe 2 × 37.000 − 2.000 − 20.000 = 52.000 de la compra; los sueltos están pagados
-    const account = target
-      .query<{ state: string }, []>(
-        "SELECT a.state FROM accounts a JOIN customers c ON c.id = a.customer_id WHERE c.first_name = 'Ana'",
-      )
-      .get();
-    expect(account?.state).toBe('CREDIT');
+    const accounts = await db.query<{ state: string }>(
+      "SELECT a.state FROM accounts a JOIN customers c ON c.id = a.customer_id WHERE c.first_name = 'Ana'",
+    );
+    expect(accounts).toEqual([{ state: 'CREDIT' }]);
     expect(report.warnings).toContain('Cuenta de Ana Pérez: Strapi guardaba COP $116.000 de deuda y el libro da COP $52.000.');
     expect(report.warnings).toContain('Cuenta de Ana Pérez: Strapi guardaba el estado FREE y el libro da CREDIT.');
     // El total guardado quedó viejo: la app anterior lo recalculaba con los precios del producto
@@ -221,10 +221,11 @@ describe('migración desde Strapi', () => {
   });
 
   test('copia la foto del producto con una clave nueva', async () => {
-    const target = memoryDb();
-    await run(target);
+    const db = database();
+    await run(db);
 
-    const key = target.query<{ key: string }, []>("SELECT photo_key AS key FROM products WHERE name = 'Blusa'").get()!.key;
+    const [product] = await db.query<{ key: string }>("SELECT photo_key AS key FROM products WHERE name = 'Blusa'");
+    const key = product!.key;
     expect(key).toMatch(/^[\w-]+\.png$/);
     expect(readdirSync(photosDir)).toEqual([key]);
     expect(new Uint8Array(await Bun.file(join(photosDir, key)).arrayBuffer())).toEqual(PNG);
@@ -232,39 +233,50 @@ describe('migración desde Strapi', () => {
 
   test('una foto que falta en disco deja el producto sin foto y avisa', async () => {
     rmSync(join(uploads, 'blusa_abc.png'));
-    const target = memoryDb();
-    const report = await run(target);
+    const db = database();
+    const report = await run(db);
 
-    expect(target.query("SELECT photo_key FROM products WHERE name = 'Blusa'").get()).toEqual({ photo_key: null });
+    expect(await db.query("SELECT photo_key FROM products WHERE name = 'Blusa'")).toEqual([{ photo_key: null }]);
     expect(report.warnings).toContain('Producto "Blusa": no se encontró la foto /uploads/blusa_abc.png.');
   });
 
   test('se puede repetir: borra lo anterior, también sus fotos, e importa de nuevo', async () => {
-    const target = memoryDb();
-    await run(target);
-    target.run(
+    const db = database();
+    await run(db);
+    await db.query(
       `INSERT INTO users (id, username, email, password_hash, created_at, updated_at)
        VALUES ('u-local', 'local', 'local@example.com', 'x', '2026-11-30', '2026-11-30')`,
     );
-    const report = await run(target);
+    const report = await run(db);
 
     expect(report.differences).toEqual([]);
-    expect(count(target, 'customers')).toBe(2);
-    expect(count(target, 'users')).toBe(1);
+    expect(await countRows(db, 'customers')).toBe(2);
+    expect(await countRows(db, 'users')).toBe(1);
     expect(readdirSync(photosDir)).toHaveLength(1);
   });
 
+  test('si falla la escritura la base queda como estaba y se borran las fotos nuevas', async () => {
+    const db = database();
+    await run(db);
+    const before = readdirSync(photosDir);
+    // Un nombre de usuario que ya existe en otra fila rompe la unicidad al insertar
+    fixture.entity('up_users', { username: 'Luisa', email: 'otra@example.com', password: '$2a$10$x', confirmed: 1, blocked: 0 });
+
+    await expect(run(db)).rejects.toThrow();
+    expect(await countRows(db, 'customers')).toBe(2);
+    expect(await countRows(db, 'users')).toBe(1);
+    expect(readdirSync(photosDir)).toEqual(before);
+  });
+
   test('la conciliación detecta lo que no cuadra', async () => {
-    const target = memoryDb();
-    const report = await run(target);
+    const db = database();
+    const report = await run(db);
     expect(report.differences).toEqual([]);
 
     // Se altera la base nueva después de importar y se vuelve a conciliar
-    const { reconcile } = await import('@/tools/strapi-import/reconcile');
-    const { readStrapi } = await import('@/tools/strapi-import/strapi-source');
-    target.run('UPDATE account_payments SET amount_minor = amount_minor + 100 WHERE sale_id IS NULL');
-    target.run("DELETE FROM event_customers");
-    const differences = await reconcile(readStrapi(fixture.db), target);
+    await db.query('UPDATE account_payments SET amount_minor = amount_minor + 100 WHERE sale_id IS NULL');
+    await db.query('DELETE FROM event_customers');
+    const differences = await reconcile(readStrapi(fixture.db), targetOf(db));
 
     expect(differences).toContain('event_customers: se esperaban 1 filas y hay 0.');
     expect(differences).toContain('Abonos (COP): Strapi suma COP $70.000 y la base nueva COP $70.001.');
@@ -289,6 +301,22 @@ describe('comando de la migración', () => {
     expect(() => parseImportArgs(['--source', 'a.db', '--otra'])).toThrow('Opción desconocida: --otra');
   });
 
+  test('describe el destino sin credenciales', () => {
+    const photos = { kind: 'filesystem', dir: 'data/photos' } as const;
+    expect(describeTarget({ kind: 'sqlite', path: 'data/clothes.db' }, photos)).toBe(
+      'la base SQLite data/clothes.db y las fotos de data/photos',
+    );
+    expect(
+      describeTarget(
+        { kind: 'postgres', client: 'data-api', resourceArn: 'arn:aws:rds:x', secretArn: 'arn:aws:secretsmanager:x', database: 'clothes' },
+        { kind: 's3', bucket: 'fotos', prefix: 'products/' },
+      ),
+    ).toBe('la base clothes de Aurora (Data API) y las fotos de s3://fotos/products/');
+    expect(
+      describeTarget({ kind: 'postgres', client: 'url', url: 'postgres://yo:secreto@localhost:5432/clothes' }, photos),
+    ).toBe('la base Postgres localhost:5432/clothes y las fotos de data/photos');
+  });
+
   function prepareFiles() {
     const dir = tempDir();
     const source = join(dir, 'strapi.db');
@@ -305,14 +333,14 @@ describe('comando de la migración', () => {
     const lines: string[] = [];
 
     const code = await runImport(['--source', source, '--uploads', uploads, '--dry'], {
-      databasePath: target,
-      photosDir,
+      persistence: { kind: 'sqlite', path: target },
+      storage: { kind: 'filesystem', dir: photosDir },
       log: (line) => lines.push(line),
     });
 
     expect(code).toBe(0);
     const db = openDatabase(target);
-    expect(count(db, 'customers')).toBe(0);
+    expect(db.query<{ n: number }, []>('SELECT count(*) AS n FROM customers').get()!.n).toBe(0);
     db.close();
     expect(readdirSync(photosDir)).toEqual([]);
     expect(lines).toContain('Modo de prueba: no se escribió nada.');
@@ -324,14 +352,14 @@ describe('comando de la migración', () => {
     const lines: string[] = [];
 
     const code = await runImport(['--source', source, '--uploads', uploads], {
-      databasePath: target,
-      photosDir,
+      persistence: { kind: 'sqlite', path: target },
+      storage: { kind: 'filesystem', dir: photosDir },
       log: (line) => lines.push(line),
     });
 
     expect(code).toBe(0);
     const db = openDatabase(target);
-    expect(count(db, 'customers')).toBe(2);
+    expect(db.query<{ n: number }, []>('SELECT count(*) AS n FROM customers').get()!.n).toBe(2);
     db.close();
     expect(lines.some((line) => line.startsWith('customers'))).toBe(true);
     expect(readdirSync(photosDir)).toHaveLength(1);
@@ -339,7 +367,11 @@ describe('comando de la migración', () => {
 
   test('un error en las opciones devuelve 1 y lo explica', async () => {
     const lines: string[] = [];
-    const code = await runImport([], { databasePath: ':memory:', photosDir, log: (line) => lines.push(line) });
+    const code = await runImport([], {
+      persistence: { kind: 'sqlite', path: ':memory:' },
+      storage: { kind: 'filesystem', dir: photosDir },
+      log: (line) => lines.push(line),
+    });
 
     expect(code).toBe(1);
     expect(lines).toEqual(['Falta --source <copia de data.db de Strapi>.']);

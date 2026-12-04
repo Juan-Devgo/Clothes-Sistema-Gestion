@@ -1,8 +1,9 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe } from 'bun:test';
+import type { Database } from 'bun:sqlite';
 import { SQL } from 'bun';
 import type { Clock } from '@/domain/shared/ports';
 import { BunSqlClient } from '@/infrastructure/persistence/postgres/client/bun-sql-client';
-import type { SqlParams } from '@/infrastructure/persistence/postgres/client/sql-client';
+import type { SqlClient, SqlParams } from '@/infrastructure/persistence/postgres/client/sql-client';
 import { createPostgresDaos, createPostgresPersistence } from '@/infrastructure/persistence/postgres/create-postgres-persistence';
 import { PostgresDatabase } from '@/infrastructure/persistence/postgres/postgres-database';
 import type { DaoSet, Persistence } from '@/infrastructure/persistence/shared/persistence';
@@ -18,12 +19,17 @@ import { FixedClock } from './fakes';
 
 export type EngineName = 'sqlite' | 'postgres';
 
+/** La conexión de un motor, para lo que va por fuera de los repositorios (el importador de Strapi) */
+export type EngineConnection = { engine: 'sqlite'; db: Database } | { engine: 'postgres'; client: SqlClient };
+
 /** Una base de prueba recién migrada */
 export interface TestDatabase {
   readonly engine: EngineName;
   readonly persistence: Persistence;
   /** Los DAO del motor, para probar el SQL sin pasar por los repositorios */
   readonly daos: DaoSet;
+  /** La conexión abierta; la cierra `close` */
+  readonly connection: EngineConnection;
   /** SQL de prueba con parámetros `:nombre`. Escribirlo de forma que valga en los dos motores. */
   query<R = Record<string, unknown>>(sql: string, params?: SqlParams): Promise<R[]>;
   close(): Promise<void>;
@@ -48,6 +54,7 @@ const sqliteEngine: TestEngine = {
       engine: 'sqlite',
       persistence,
       daos: createSqliteDaos(db),
+      connection: { engine: 'sqlite', db },
       query: async <R>(sql: string, params: SqlParams = {}) => db.query<R, SqlParams>(sql).all(params),
       close: async () => db.close(),
     };
@@ -71,6 +78,7 @@ const postgresEngine: TestEngine = {
       engine: 'postgres',
       persistence,
       daos: createPostgresDaos(new PostgresDatabase(client)),
+      connection: { engine: 'postgres', client },
       query: async <R>(sql: string, params?: SqlParams) => (await client.query<R>(sql, params)).rows,
       close: async () => {
         await client.close();
