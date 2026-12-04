@@ -69,7 +69,9 @@ export class View<VRow, F extends string, S extends string> implements ViewPort<
     if (query.search) {
       const fields = query.fields.length > 0 ? query.fields : (Object.keys(this.spec.search) as F[]);
       // ILIKE con "C" pliega solo ASCII, igual que LIKE de SQLite
-      const matches = fields.map((field) => `${this.spec.search[field]} ILIKE :search ESCAPE '\\'`);
+      // Sin `ESCAPE '\'`: la barra ya es el escape por defecto de Postgres, y la
+      // Data API lee `'\'` como texto sin cerrar y deja sin enlazar el `:search` siguiente.
+      const matches = fields.map((field) => `${this.spec.search[field]} ILIKE :search`);
       where.push(`(${matches.join(' OR ')})`);
       bindings.search = likePattern(query.search);
     }
