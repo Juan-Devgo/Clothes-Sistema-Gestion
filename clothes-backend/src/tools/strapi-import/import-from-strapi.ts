@@ -6,7 +6,7 @@ import { UuidV7Generator } from '@/infrastructure/system/uuid-v7-generator';
 import { buildImportPlan, IMPORT_TABLES, type ImportPlan, type ImportTable } from './plan';
 import { reconcile, storedValueWarnings } from './reconcile';
 import { readStrapi } from './strapi-source';
-import { countRows, currentPhotoKeys, readCatalog, writePlan } from './target';
+import { countRows, currentPhotoKeys, readCatalog, writePlan, type ImportTarget } from './target';
 
 /**
  * Migración de Strapi a la base nueva
@@ -24,8 +24,8 @@ import { countRows, currentPhotoKeys, readCatalog, writePlan } from './target';
 export interface ImportOptions {
   /** Base de Strapi abierta en solo lectura */
   source: Database;
-  /** Base nueva, ya migrada */
-  target: Database;
+  /** Base nueva (SQLite o Postgres), ya migrada */
+  target: ImportTarget;
   /** `public/uploads` de Strapi */
   uploadsDir: string;
   photos: PhotoStorage;
@@ -87,9 +87,9 @@ export async function importFromStrapi(options: ImportOptions): Promise<ImportRe
   const ids = options.ids ?? new UuidV7Generator();
   const now = options.now ?? new Date();
   const data = readStrapi(options.source);
-  const plan = buildImportPlan(data, ids, readCatalog(options.target));
+  const plan = buildImportPlan(data, ids, await readCatalog(options.target));
 
-  const previous = currentPhotoKeys(options.target);
+  const previous = await currentPhotoKeys(options.target);
   const written = await copyPhotos(plan, options, ids);
   try {
     await writePlan(options.target, plan, now);
@@ -100,12 +100,12 @@ export async function importFromStrapi(options: ImportOptions): Promise<ImportRe
   }
   await deletePhotos(options.photos, previous, plan.warnings);
 
+  const tables: TableReport[] = [];
+  for (const table of IMPORT_TABLES) {
+    tables.push({ table, source: plan.sources[table], imported: await countRows(options.target, table) });
+  }
   return {
-    tables: IMPORT_TABLES.map((table) => ({
-      table,
-      source: plan.sources[table],
-      imported: countRows(options.target, table),
-    })),
+    tables,
     warnings: [...plan.warnings, ...storedValueWarnings(data)],
     differences: await reconcile(data, options.target),
   };

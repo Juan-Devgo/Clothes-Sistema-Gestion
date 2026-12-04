@@ -146,10 +146,13 @@ Reglas:
   `DuplicateKeyError` trae los campos) y sin mayúsculas con índice único sobre `lower(col)`. Cada
   migración corre en su transacción con un candado (`pg_advisory_xact_lock`).
 - `src/tools/strapi-import/` (`bun run db:import-strapi`): migración de una sola vez desde Strapi;
-  fuera de las capas a propósito (SQL directo, conserva fechas y `legacy_document_id`). Reemplaza
-  todos los datos de la base destino, usuarios incluidos: nunca correrla contra `data/clothes.db` sin
-  avisar. Probar con `--dry` o contra una base de prueba. Tests en `tests/tools/strapi-import.test.ts`
-  con `tests/support/strapi-fixture.ts`; nunca usar la base real de Strapi, solo copias.
+  fuera de las capas a propósito (SQL directo, conserva fechas y `legacy_document_id`). Escribe en el
+  motor y el almacén de fotos que eligen `PERSISTENCE` y `STORAGE` (`openTarget` en `target.ts`:
+  `ImportTarget` sobre SQLite o Postgres/Aurora); su SQL usa `:nombre` y vale en los dos motores.
+  Reemplaza todos los datos de la base destino, usuarios incluidos: nunca correrla contra
+  `data/clothes.db` ni contra Aurora sin avisar. Probar con `--dry` (SQLite en memoria) o contra una
+  base de prueba. Tests por motor (`describeEachEngine`) en `tests/tools/strapi-import.test.ts` con
+  `tests/support/strapi-fixture.ts`; nunca usar la base real de Strapi, solo copias.
 
 ## Bun
 

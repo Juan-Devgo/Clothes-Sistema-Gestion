@@ -63,8 +63,12 @@ bun run smoke:lambda -- --binary=dist/lambda/arm64/bootstrap \
 ## Migración desde Strapi
 
 `src/tools/strapi-import/` pasa los datos de la app anterior (Strapi 5 sobre SQLite) a la base nueva.
-Se puede repetir: cada corrida **reemplaza todos los datos de `DATABASE_PATH`**, usuarios y sesiones
-incluidos, y las fotos de `PHOTOS_DIR` que vinieron de una importación anterior.
+El destino lo eligen las mismas variables que la API: `PERSISTENCE=sqlite` (`DATABASE_PATH`) o
+`PERSISTENCE=postgres` (Aurora con `POSTGRES_CLIENT=data-api` y `AURORA_*`, o `POSTGRES_URL`); las
+fotos van al almacén de `STORAGE` (`PHOTOS_DIR` o el bucket de `S3_BUCKET`/`S3_PREFIX`). Antes de
+escribir aplica las migraciones pendientes. Se puede repetir: cada corrida **reemplaza todos los datos
+de la base destino**, usuarios y sesiones incluidos, y borra las fotos que vinieron de una importación
+anterior. El comando dice al empezar qué base y qué almacén va a reemplazar.
 
 ```bash
 cp ../clothes-cms/.tmp/data.db /tmp/strapi.db       # trabajar siempre sobre una copia
@@ -72,9 +76,19 @@ bun run db:import-strapi -- --source /tmp/strapi.db --uploads ../clothes-cms/pub
 bun run db:import-strapi -- --source /tmp/strapi.db --uploads ../clothes-cms/public/uploads
 ```
 
+Contra Aurora se corre desde una máquina con credenciales de AWS en el entorno (Data API y S3 por
+HTTPS, sin VPC), con las variables de la función (`infra/lambda.tf`):
+
+```bash
+PERSISTENCE=postgres POSTGRES_CLIENT=data-api AWS_REGION=… \
+AURORA_RESOURCE_ARN=… AURORA_SECRET_ARN=… AURORA_DATABASE=… \
+STORAGE=s3 S3_BUCKET=… S3_PREFIX=… \
+bun run db:import-strapi -- --source /tmp/strapi.db --uploads ../clothes-cms/public/uploads
+```
+
 - `--source`: copia del `data.db` de Strapi (se abre en solo lectura). Obligatorio.
 - `--uploads`: carpeta de fotos de Strapi. Por defecto `<source>/../../public/uploads`.
-- `--dry`: hace todo sobre una base en memoria y no escribe nada.
+- `--dry`: hace todo sobre una SQLite en memoria; no se conecta a la base destino ni escribe fotos.
 
 Qué hace:
 
@@ -96,19 +110,33 @@ son errores: la app anterior los recalculaba y el sistema nuevo también.
 
 ```
 src/
-  domain/           entidades, reglas puras y contratos (interfaces de repositorio y puertos)
+  domain/           entidades, reglas puras (ledger, pricing) y contratos (repositorios y puertos)
   application/      casos de uso: usan solo los contratos del dominio
   infrastructure/
-    persistence/sqlite/
-      dao/          SQL sobre bun:sqlite
-      repositories/ implementan los contratos usando los DAOs (save, findById, …)
-      migrations/   esquema versionado
-  api/              rutas Hono → casos de uso
-  container.ts      composición: DAO → repositorio → caso de uso → API
+    persistence/
+      shared/       interfaces de los DAOs y repositorios comunes a los dos motores (sin SQL en ellos)
+      sqlite/       DAOs sobre bun:sqlite y migraciones
+      postgres/     DAOs, clientes (Data API de Aurora o Bun.sql) y migraciones
+    storage/        fotos en carpeta o en S3
+    mail/           correo por SMTP o consola
+    security/       hash de contraseñas, secretos y límite de intentos
+    system/         reloj y generador de ids
+    create-infrastructure.ts  elige persistencia y almacén de fotos según el entorno
+  api/              rutas y middlewares Hono → casos de uso
+  config/           variables de entorno validadas
+  lambda/           adaptador de AWS Lambda y cliente de su Runtime API
+  tools/            utilidades fuera de las capas (importación desde Strapi)
+  container.ts      composición: instancia casos de uso y adaptadores
+  bootstrap.ts      arma la aplicación completa: infraestructura, migraciones, correo y API
+  main.ts           entrada local (Bun.serve)
+  lambda.ts         entrada de Lambda
+  migrate.ts        solo migraciones
 ```
 
+El dominio no importa nada de `application`, `infrastructure` ni `api`.
+
 Flujo de una petición: `api/routes` → caso de uso de `application` → contrato del `domain` →
-repositorio de `infrastructure` → DAO → SQLite.
+repositorio de `infrastructure/persistence/shared` → DAO del motor elegido → SQLite o Postgres.
 
 ## API
 
