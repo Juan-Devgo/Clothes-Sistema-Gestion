@@ -20,6 +20,9 @@ Frontend de clothes (React 19 + TanStack Router/Query + Tailwind), servido por B
 - **Módulos con tabla** (`tableModule` en `router.tsx`): `CrudTable` + `useRecordForm` + `RecordForm`
   (`submitWith` corta la propagación: los modales son portales al `<body>`, pero el evento de React
   sube por el árbol de componentes y enviaría el formulario de afuera). Selección de registros con `RecordPicker` (fuente del servidor o filas locales).
+  Clic en la fila: con `onRowClick` de `CrudTable` abre el detalle (cuenta del cliente, detalles de
+  producto y de venta) y solo el checkbox selecciona; sin `onRowClick`, el clic marca la fila. Los
+  controles dentro de la fila no cuentan como clic en ella.
   Una mutación que mueve una cuenta refresca cuentas, ventas, clientes y productos
   (`useAccountRefresh`, `refreshKeys` de `CrudTable`).
 - **Resumen de compra:** PNG dibujado en canvas (`features/accounts/summary-image.ts`, mismo diseño

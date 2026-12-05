@@ -256,6 +256,21 @@ describe('clientes', () => {
       expect(await within(dialog).findByText('Black Friday')).toBeDefined();
     });
 
+    test('clic en la fila abre la cuenta; el checkbox es el que selecciona', async () => {
+      api = fakeApi(withAccount);
+      const user = userEvent.setup();
+      renderApp('/control-panel/customers');
+
+      await user.click(await screen.findByText('Pérez'));
+      expect(dialogNamed('Cuenta de Ana Pérez')).toBeDefined();
+      expect(screen.queryByText('1 seleccionados')).toBeNull();
+      await user.click(within(dialogNamed('Cuenta de Ana Pérez')).getByRole('button', { name: 'Cerrar' }));
+
+      await user.click(screen.getByRole('checkbox', { name: 'Seleccionar fila c-1' }));
+      expect(screen.getByText('1 seleccionados')).toBeDefined();
+      expect(screen.queryByRole('dialog', { name: 'Cuenta de Ana Pérez' })).toBeNull();
+    });
+
     test('desvincula un evento', async () => {
       api = fakeApi({ ...withAccount, 'DELETE /customers/c-1/events/ev-1': noContent });
       const user = userEvent.setup();

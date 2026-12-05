@@ -348,8 +348,10 @@ describe('ventas', () => {
     const user = userEvent.setup();
     renderApp('/control-panel/sales');
 
-    await user.click(await screen.findByRole('button', { name: `Ver detalles de venta ${formatMoney(5_000_000, 'COP')} - Luis Gómez` }));
+    // Clic en la fila: abre los detalles, no selecciona
+    await user.click(await screen.findByText('Luis Gómez'));
     const details = dialogNamed('Detalles de la Venta');
+    expect(screen.queryByText('1 seleccionados')).toBeNull();
     expect(await within(details).findByText('Blusa roja')).toBeDefined();
     const payment = within(details).getByText('2 jul 2026').closest('tr')!;
     expect(within(payment).getByText(formatMoney(1_000_000, 'COP'))).toBeDefined();

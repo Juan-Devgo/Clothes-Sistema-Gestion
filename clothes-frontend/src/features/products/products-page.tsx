@@ -121,6 +121,7 @@ export function ProductsPage() {
         deletedMessage="¡Producto eliminado exitosamente!"
         deleteWarning={(row) => (row.promosCount > 0 ? `Se quitará de sus ${row.promosCount} promociones.` : undefined)}
         rowActions={rowActions}
+        onRowClick={setDetails}
         highlightedRowIds={highlighted}
         modalSize="lg"
         bulk={{

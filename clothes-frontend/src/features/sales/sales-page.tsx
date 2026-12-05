@@ -118,6 +118,7 @@ export function SalesPage() {
         deletedMessage="¡Venta eliminada exitosamente!"
         deleteWarning={(row) => (row.paymentsCount > 0 ? `${PAYMENTS_WARNING} (${row.paymentsCount}).` : undefined)}
         rowActions={rowActions}
+        onRowClick={setDetails}
         refreshKeys={REFRESH_KEYS}
         modalSize="2xl"
         bulk={{

@@ -76,6 +76,9 @@ export function CustomersPage() {
         deletedMessage="¡Cliente eliminado exitosamente!"
         deleteWarning={() => 'También se eliminará su cuenta.'}
         rowActions={rowActions}
+        onRowClick={(row) => {
+          if (row.account) setAccountOf(row);
+        }}
         bulk={{
           plural: 'clientes',
           edit: true,

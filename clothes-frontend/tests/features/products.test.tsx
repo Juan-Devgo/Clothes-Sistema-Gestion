@@ -185,6 +185,12 @@ describe('productos', () => {
     expect(within(details).getByAltText('Blusa roja').getAttribute('src')).toBe('/api/products/p-1/photo');
     await user.click(within(details).getByRole('button', { name: 'Cerrar' }));
 
+    // Clic en la fila: abre los detalles, no selecciona
+    await user.click(screen.getByText('Blusa roja'));
+    expect(dialogNamed('Detalles del Producto')).toBeDefined();
+    expect(screen.queryByText('1 seleccionados')).toBeNull();
+    await user.click(within(dialogNamed('Detalles del Producto')).getByRole('button', { name: 'Cerrar' }));
+
     await user.click(screen.getByRole('button', { name: 'Eliminar producto Blusa roja' }));
     expect(within(dialogNamed('Eliminación Producto')).getByRole('note').textContent).toBe('Se quitará de sus 2 promociones.');
   });
