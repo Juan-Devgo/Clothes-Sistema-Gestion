@@ -168,12 +168,14 @@ describe('ventas', () => {
     await user.type(quantity, '2');
     // Precio con la promoción del día
     expect(within(form).getByLabelText(/^Monto/).textContent).toBe(formatMoney(8_000_000, 'COP'));
+    expect(within(form).getByLabelText(/^Ajuste/).getAttribute('step')).toBe('1000');
     await user.type(within(form).getByLabelText(/^Ajuste/), '-5000');
     expect(within(form).getByLabelText(/^Monto/).textContent).toBe(formatMoney(7_500_000, 'COP'));
 
     expect(within(form).queryByLabelText(/^Pago inicial/)).toBeNull();
     await user.selectOptions(within(form).getByLabelText(STATE_LABEL), 'CREDIT');
     await user.selectOptions(within(form).getByLabelText(/^Método de Pago/), 'CASH');
+    expect(within(form).getByLabelText(/^Pago inicial/).getAttribute('step')).toBe('1000');
     await user.type(within(form).getByLabelText(/^Pago inicial/), '10000');
     await user.selectOptions(within(form).getByLabelText(/^Método del pago inicial/), 'NEQUI');
     await user.click(within(form).getByRole('button', { name: 'Crear Venta' }));

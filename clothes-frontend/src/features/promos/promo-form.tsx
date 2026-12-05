@@ -5,6 +5,7 @@ import { CalendarIcon, DescriptionIcon, DollarIcon, TagIcon } from '@/components
 import { toMajor, toMinor } from '@/features/products/api';
 import { useRecordForm, type RecordFormProps } from '@/hooks/use-record-form';
 import { formValues, numberOrUndefined } from '@/lib/form-data';
+import { COP_STEP } from '@/lib/format';
 import { DISCOUNT_TYPES, promosApi, type DiscountType, type Promo } from './api';
 import { ProductsField } from './products-field';
 
@@ -64,9 +65,9 @@ export function PromoForm({ record, onCancel, ...props }: RecordFormProps<Promo>
         name="discountValue"
         type="number"
         required
-        min={1}
+        min={discountType === 'fixed' ? 0 : 1}
         max={discountType === 'percentage' ? 100 : undefined}
-        step={1}
+        step={discountType === 'fixed' ? COP_STEP : 1}
         defaultValue={record?.discountType === discountType ? discountDefault : undefined}
         placeholder={discountType === 'fixed' ? 'Ej: 20000' : 'Ej: 25'}
         icon={<DollarIcon />}

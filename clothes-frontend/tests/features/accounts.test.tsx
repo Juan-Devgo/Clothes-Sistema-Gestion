@@ -167,6 +167,7 @@ describe('cuenta: pagos', () => {
     await user.click(await within(account).findByRole('button', { name: 'Nuevo Pago' }));
     const form = dialogNamed('Nuevo Pago');
     expect((within(form).getByLabelText(/^Aplica a/) as HTMLSelectElement).value).toBe('s-2');
+    expect(within(form).getByLabelText(/^Monto/).getAttribute('step')).toBe('1000');
     await user.type(within(form).getByLabelText(/^Monto/), '20000');
     await user.selectOptions(within(form).getByLabelText(/^Método/), 'CASH');
     await user.click(within(form).getByRole('button', { name: 'Registrar Pago' }));
@@ -175,6 +176,28 @@ describe('cuenta: pagos', () => {
       expect(api!.callsTo('POST /accounts/acc-c-1/payments')[0]?.body).toEqual({ amountMinor: 2_000_000, method: 'CASH', saleId: 's-2' }),
     );
     expect(await screen.findByText('¡Pago registrado exitosamente!')).toBeDefined();
+  });
+
+  test('un pago nuevo no pasa de lo que debe la compra', async () => {
+    api = fakeApi({ ...base, 'POST /accounts/acc-c-1/payments': () => dataResponse(PAYMENT, 201) });
+    const user = userEvent.setup();
+    const account = await openAccount(user);
+
+    await user.click(await within(account).findByRole('button', { name: 'Nuevo Pago' }));
+    const form = dialogNamed('Nuevo Pago');
+    const amount = within(form).getByLabelText(/^Monto/);
+    expect(amount.getAttribute('max')).toBe('50000');
+    await user.type(amount, '50001');
+    await user.selectOptions(within(form).getByLabelText(/^Método/), 'CASH');
+    await user.click(within(form).getByRole('button', { name: 'Registrar Pago' }));
+
+    expect(await within(form).findByText(`No puede pasar de lo que debe: ${COP(5_000_000)}.`)).toBeDefined();
+    expect(api!.callsTo('POST /accounts/acc-c-1/payments')).toHaveLength(0);
+
+    await user.clear(amount);
+    await user.type(amount, '50000');
+    await user.click(within(form).getByRole('button', { name: 'Registrar Pago' }));
+    await waitFor(() => expect(api!.callsTo('POST /accounts/acc-c-1/payments')[0]?.body).toMatchObject({ amountMinor: 5_000_000 }));
   });
 
   test('sin deuda no deja registrar pagos', async () => {

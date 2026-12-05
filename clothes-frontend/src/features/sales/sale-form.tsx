@@ -10,7 +10,7 @@ import { useRecordForm, type RecordFormProps } from '@/hooks/use-record-form';
 import { toOptions } from '@/lib/api/catalog';
 import type { FieldErrors } from '@/lib/api/client';
 import { formValues } from '@/lib/form-data';
-import { formatMoney } from '@/lib/format';
+import { COP_STEP, formatMoney } from '@/lib/format';
 import {
   createdMessage,
   isOwed,
@@ -125,7 +125,7 @@ function SaleFormBody({ record, view, onCancel, customer: preset, ...props }: Sa
         label="Ajuste (COP)"
         name="adjustment"
         type="number"
-        step={1}
+        step={COP_STEP}
         defaultValue={adjustment}
         onChange={setAdjustment}
         placeholder="0"
@@ -159,8 +159,8 @@ function SaleFormBody({ record, view, onCancel, customer: preset, ...props }: Sa
             label="Pago inicial (COP)"
             name="firstPaymentAmount"
             type="number"
-            min={1}
-            step={1}
+            min={0}
+            step={COP_STEP}
             placeholder="Opcional"
             hint="El abono queda registrado sobre esta compra."
             icon={<DollarIcon />}

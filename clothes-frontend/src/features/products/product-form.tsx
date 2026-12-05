@@ -7,6 +7,7 @@ import { BoxIcon, CategoryIcon, DescriptionIcon, DollarIcon, TagIcon } from '@/c
 import { useRecordForm, type RecordFormProps } from '@/hooks/use-record-form';
 import { toOptions } from '@/lib/api/catalog';
 import { formValues, numberOrUndefined } from '@/lib/form-data';
+import { COP_STEP } from '@/lib/format';
 import { errorMessage } from '@/lib/query-client';
 import { categoriesQuery, productsApi, subcategoriesQuery, toMajor, toMinor, type Product } from './api';
 import { KEEP_PHOTO, PhotoField, type PhotoChange } from './photo-field';
@@ -66,7 +67,7 @@ export function ProductForm({ record, onCancel, ...props }: RecordFormProps<Prod
         type="number"
         required
         min={0}
-        step={1}
+        step={COP_STEP}
         defaultValue={record ? String(toMajor(record.priceMinor)) : undefined}
         placeholder="Ej: 50000"
         icon={<DollarIcon />}

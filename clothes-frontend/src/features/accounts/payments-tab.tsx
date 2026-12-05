@@ -14,7 +14,7 @@ import { labelOf, paymentMethodsQuery, type Payment } from '@/features/sales/api
 import { useRecordForm } from '@/hooks/use-record-form';
 import { toOptions } from '@/lib/api/catalog';
 import { formValues } from '@/lib/form-data';
-import { formatDate, formatMoney } from '@/lib/format';
+import { COP_STEP, formatDate, formatMoney } from '@/lib/format';
 import { accountApi, bucketLabel, type Account, type PaymentInput } from './api';
 import { useAccountRefresh } from './use-account-refresh';
 
@@ -27,6 +27,10 @@ function PaymentForm({ account, record, onDone }: { account: Account; record: Pa
   const methods = useQuery(paymentMethodsQuery);
   const [method, setMethod] = useState(record?.method ?? '');
   const owed = account.buckets.filter((bucket) => bucket.balance > 0);
+  const [saleId, setSaleId] = useState(owed[0]?.saleId ?? LOOSE);
+  /** Un pago nuevo no puede pasar de lo que debe la compra elegida */
+  const owedMinor = record ? undefined : owed.find((bucket) => (bucket.saleId ?? LOOSE) === saleId)?.balance;
+  const [overpaid, setOverpaid] = useState(false);
   const saver = useMemo(
     () => ({
       create: (body: PaymentInput) => accountApi.createPayment(account.id, body),
@@ -42,9 +46,13 @@ function PaymentForm({ account, record, onDone }: { account: Account; record: Pa
       icon={<DollarIcon className="size-8" />}
       submitLabel={record ? 'Guardar Cambios' : 'Registrar Pago'}
       onSubmit={(element) => {
-        const values = formValues(element, ['amount', 'saleId'] as const);
+        const values = formValues(element, ['amount'] as const);
         const amountMinor = toMinor(values.amount);
-        form.submit(record ? { amountMinor, method } : { amountMinor, method, saleId: values.saleId || null });
+        if (owedMinor !== undefined && amountMinor !== undefined && amountMinor > owedMinor) {
+          setOverpaid(true);
+          return;
+        }
+        form.submit(record ? { amountMinor, method } : { amountMinor, method, saleId: saleId || null });
       }}
       onCancel={() => onDone(false)}
     >
@@ -55,7 +63,11 @@ function PaymentForm({ account, record, onDone }: { account: Account; record: Pa
           required
           wide
           options={owed.map((bucket) => ({ value: bucket.saleId ?? LOOSE, label: `${bucketLabel(bucket)} · debe ${COP(bucket.balance)}` }))}
-          defaultValue={owed[0]?.saleId ?? LOOSE}
+          value={saleId}
+          onChange={(next) => {
+            setSaleId(next);
+            setOverpaid(false);
+          }}
           errors={form.errors.saleId}
         />
       )}
@@ -64,12 +76,14 @@ function PaymentForm({ account, record, onDone }: { account: Account; record: Pa
         name="amount"
         type="number"
         required
-        min={1}
-        step={1}
+        min={0}
+        max={owedMinor === undefined ? undefined : toMajor(owedMinor)}
+        step={COP_STEP}
         defaultValue={record ? toMajor(record.amountMinor) : undefined}
+        onChange={() => setOverpaid(false)}
         placeholder="0"
         icon={<DollarIcon />}
-        errors={form.errors.amountMinor}
+        errors={overpaid && owedMinor !== undefined ? [`No puede pasar de lo que debe: ${COP(owedMinor)}.`] : form.errors.amountMinor}
       />
       <SelectField
         label="Método"

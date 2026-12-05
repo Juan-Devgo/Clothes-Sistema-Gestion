@@ -100,6 +100,7 @@ describe('productos', () => {
     await user.click(await screen.findByRole('button', { name: 'Crear Nuevo' }));
     const form = dialogNamed('Nuevo Producto');
     await user.type(within(form).getByLabelText(/^Nombre/), 'Pantalón azul');
+    expect(within(form).getByLabelText(/^Precio/).getAttribute('step')).toBe('1000');
     await user.type(within(form).getByLabelText(/^Precio/), '50000');
     await user.type(within(form).getByLabelText(/^Stock/), '3');
     const subcategory = within(form).getByLabelText(/^Subcategoría/) as HTMLSelectElement;
