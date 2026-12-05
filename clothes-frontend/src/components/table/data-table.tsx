@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react';
 import {
   flexRender,
   getCoreRowModel,
@@ -6,6 +6,7 @@ import {
   getSortedRowModel,
   useReactTable,
   type ColumnDef,
+  type Row,
   type RowData,
   type RowSelectionState,
   type SortingState,
@@ -75,6 +76,10 @@ interface DataTableProps<T> {
   actions?: ReactNode;
   /** Filas recién creadas o editadas: se resaltan con una animación */
   highlightedRowIds?: readonly string[];
+  /** Clic en cualquier parte de la fila; con `selectable` y sin esto, la marca o desmarca */
+  onRowClick?: (row: T) => void;
+  /** Filas marcadas por fuera de la tabla (p. ej. el selector de registros) */
+  isRowSelected?: (row: T) => boolean;
 }
 
 function searchableText(value: unknown): string {
@@ -137,6 +142,20 @@ function selectionColumn<T>(): ColumnDef<T> {
   };
 }
 
+// Los controles de la fila (checkbox, radio, botones, enlaces) hacen lo suyo
+const CONTROLS = 'a, button, input, select, textarea, label, [role="button"]';
+
+/**
+ * Clic que sí es de la fila: no de un control dentro de ella, ni de un portal
+ * (modal abierto desde la fila, que burbujea por el árbol de React), ni el
+ * final de arrastrar para seleccionar texto.
+ */
+function isRowClick(event: MouseEvent<HTMLTableRowElement>): boolean {
+  const target = event.target as Element;
+  if (!event.currentTarget.contains(target) || target.closest(CONTROLS)) return false;
+  return !window.getSelection()?.toString();
+}
+
 const ARIA_SORT = { asc: 'ascending', desc: 'descending' } as const;
 
 export function DataTable<T>({
@@ -153,6 +172,8 @@ export function DataTable<T>({
   bulkActions,
   actions,
   highlightedRowIds = [],
+  onRowClick,
+  isRowSelected,
 }: DataTableProps<T>) {
   const [localState, setLocalState] = useState<TableSearch>(DEFAULT_TABLE_SEARCH);
   const state = server?.state ?? localState;
@@ -226,6 +247,7 @@ export function DataTable<T>({
   const highlighted = new Set(highlightedRowIds);
   const visibleRows = table.getRowModel().rows;
   const columnCount = table.getVisibleLeafColumns().length;
+  const clickRow = onRowClick ? (row: Row<T>) => onRowClick(row.original) : selectable ? (row: Row<T>) => row.toggleSelected() : undefined;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -305,10 +327,16 @@ export function DataTable<T>({
                 visibleRows.map((row) => (
                   <tr
                     key={row.id}
-                    aria-selected={selectable ? row.getIsSelected() : undefined}
+                    aria-selected={selectable ? row.getIsSelected() : isRowSelected?.(row.original)}
+                    onClick={
+                      clickRow &&
+                      ((event) => {
+                        if (isRowClick(event)) clickRow(row);
+                      })
+                    }
                     className={`border-b border-gray-100 transition-colors odd:bg-white even:bg-gray-100 hover:bg-pink-50 aria-selected:bg-pink-100 ${
-                      highlighted.has(row.id) ? 'row-highlight-animation' : ''
-                    }`}
+                      clickRow ? 'cursor-pointer' : ''
+                    } ${highlighted.has(row.id) ? 'row-highlight-animation' : ''}`}
                   >
                     {row.getVisibleCells().map((cell) => {
                       const { meta } = cell.column.columnDef;

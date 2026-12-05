@@ -124,13 +124,17 @@ const STATE_LABEL = /^Estado\s*\*$/;
 async function pickCustomerAndProduct(user: ReturnType<typeof userEvent.setup>, form: HTMLElement) {
   await user.click(within(form).getByRole('button', { name: 'Seleccionar cliente' }));
   const customers = dialogNamed('Seleccionar Cliente');
-  await user.click(await within(customers).findByRole('radio', { name: 'Seleccionar Ana Pérez' }));
+  // Clic en la fila, no en el radio
+  await user.click(await within(customers).findByText('Ana'));
+  expect((within(customers).getByRole('radio', { name: 'Seleccionar Ana Pérez' }) as HTMLInputElement).checked).toBe(true);
   await user.click(within(customers).getByRole('button', { name: 'Confirmar' }));
   expect(within(form).getByText('Ana Pérez')).toBeDefined();
 
   await user.click(within(form).getByRole('button', { name: 'Seleccionar productos' }));
   const products = dialogNamed('Seleccionar Productos');
-  await user.click(await within(products).findByRole('checkbox', { name: 'Seleccionar Blusa roja' }));
+  // Clic en la fila, no en el checkbox
+  await user.click(await within(products).findByText('Blusa roja'));
+  expect((within(products).getByRole('checkbox', { name: 'Seleccionar Blusa roja' }) as HTMLInputElement).checked).toBe(true);
   await user.click(within(products).getByRole('button', { name: 'Confirmar (1)' }));
 }
 
