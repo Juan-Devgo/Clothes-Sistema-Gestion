@@ -13,6 +13,7 @@ import { formatDate, formatMoney } from '@/lib/format';
 import { PageHeader } from '@/pages/status-pages';
 import {
   labelOf,
+  methodLabel,
   paymentMethodsQuery,
   SALE_STATE_COLORS,
   saleName,
@@ -51,7 +52,7 @@ function salesColumns(methods?: readonly CatalogEntry[], states?: readonly Catal
       meta: { className: 'text-center', hideBelow: 'md' },
       cell: ({ row }) => (
         <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-700">
-          {labelOf(methods, row.original.method)}
+          {methodLabel(methods, row.original.method)}
         </span>
       ),
     },

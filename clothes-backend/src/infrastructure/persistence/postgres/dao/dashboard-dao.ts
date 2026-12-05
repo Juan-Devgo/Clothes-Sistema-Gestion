@@ -29,6 +29,7 @@ import type {
 import type { AccountRow } from '../../shared/dao-ports/sale';
 import { SALE_TOTAL_SQL } from '../../shared/views';
 import type { PostgresDatabase } from '../postgres-database';
+import { ordered } from './view';
 
 /** Patrón de `to_char` de cada cubeta: el mismo texto que el `strftime` de SQLite */
 const PATTERNS: Record<BucketUnit, string> = { hour: 'HH24:00', day: 'YYYY-MM-DD', month: 'YYYY-MM' };
@@ -118,11 +119,11 @@ export class DashboardDao implements DashboardDaoPort {
     );
   }
 
-  salesByMethod(params: SalesParams): Promise<CodeRevenueRow<PaymentMethod>[]> {
-    return this.db.all<CodeRevenueRow<PaymentMethod>>(
+  salesByMethod(params: SalesParams): Promise<CodeRevenueRow<PaymentMethod | null>[]> {
+    return this.db.all<CodeRevenueRow<PaymentMethod | null>>(
       `${SALE_TOTALS}
        SELECT method AS code, ${sum('total')} AS revenue FROM sale_totals
-        WHERE ${IN_WINDOW} GROUP BY method ORDER BY revenue DESC, code`,
+        WHERE ${IN_WINDOW} GROUP BY method ORDER BY revenue DESC, ${ordered('code')}`,
       params,
     );
   }

@@ -7,7 +7,7 @@ import type { CrudDaoPort, TablePort } from './table';
 export interface SaleRow {
   id: string;
   customer_id: string;
-  method: PaymentMethod;
+  method: PaymentMethod | null;
   state: SaleState;
   adjustment_minor: number;
   currency: CurrencyCode;

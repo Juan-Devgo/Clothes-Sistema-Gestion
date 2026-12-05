@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
 import { useId, useState } from 'react';
 import { FieldShell } from '@/components/form/fields';
-import { CartIcon } from '@/components/icons';
+import { CartIcon, ChevronDownIcon } from '@/components/icons';
 import { StateBadge, Truncated } from '@/components/table/cells';
 import type { SearchField } from '@/components/table/data-table';
 import { RecordPicker } from '@/components/table/record-picker';
@@ -85,10 +85,16 @@ interface SaleItemsFieldProps {
   errors?: readonly string[];
 }
 
-/** Productos de la venta: selector, cantidades, estado de cada uno y subtotales */
+/**
+ * Productos de la venta: el selector ocupa una columna (al lado del cliente) y
+ * la tabla de cantidades, estados y subtotales va debajo a lo ancho y se puede
+ * plegar.
+ */
 export function SaleItemsField({ items, onChange, saleState, states, errors }: SaleItemsFieldProps) {
   const id = useId();
+  const listId = useId();
   const [picking, setPicking] = useState(false);
+  const [expanded, setExpanded] = useState(true);
   const options = useQuery(productOptionsQuery);
   const all = options.data ?? [];
   const chosenIds = new Set(items.map((item) => item.productId));
@@ -102,32 +108,49 @@ export function SaleItemsField({ items, onChange, saleState, states, errors }: S
     const keptIds = new Set(kept.map((item) => item.productId));
     onChange([...kept, ...rows.filter((row) => !keptIds.has(row.id)).map(itemOfOption)]);
     setPicking(false);
+    setExpanded(true);
   }
 
   const change = (key: string, patch: Partial<SaleItem>) =>
     onChange(items.map((item) => (item.key === key ? { ...item, ...patch } : item)));
 
+  const summary = 'flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg border-2 border-gray-200 px-4 py-2 text-sm';
+
   return (
-    <FieldShell id={id} label="Productos" name="items" required wide errors={errors}>
-      <div className="flex items-center gap-2">
-        <div className="flex min-h-11 flex-1 items-center gap-2 rounded-lg border-2 border-gray-200 px-4 py-2 text-sm">
-          <CartIcon className="size-4 shrink-0 text-gray-400" />
-          <span className={items.length > 0 ? 'text-gray-900' : 'text-gray-400'}>
-            {items.length > 0 ? `${items.length} producto(s)` : 'Selecciona productos'}
-          </span>
+    <>
+      <FieldShell id={id} label="Productos" name="items" required errors={errors}>
+        <div className="flex items-center gap-2">
+          {items.length > 0 ? (
+            <button
+              type="button"
+              aria-expanded={expanded}
+              aria-controls={listId}
+              onClick={() => setExpanded((value) => !value)}
+              className={`${summary} cursor-pointer text-left hover:bg-gray-50`}
+            >
+              <CartIcon className="size-4 shrink-0 text-gray-400" />
+              <span className="truncate text-gray-900">{items.length} producto(s)</span>
+              <ChevronDownIcon className={`ml-auto size-4 shrink-0 text-gray-400 transition-transform ${expanded ? 'rotate-180' : ''}`} />
+            </button>
+          ) : (
+            <div className={summary}>
+              <CartIcon className="size-4 shrink-0 text-gray-400" />
+              <span className="truncate text-gray-400">Selecciona productos</span>
+            </div>
+          )}
+          <button
+            id={id}
+            type="button"
+            aria-label="Seleccionar productos"
+            onClick={() => setPicking(true)}
+            className="shrink-0 cursor-pointer rounded-lg bg-pink-100 px-4 py-2.5 text-sm font-semibold text-pink-700 hover:bg-pink-200"
+          >
+            Buscar
+          </button>
         </div>
-        <button
-          id={id}
-          type="button"
-          aria-label="Seleccionar productos"
-          onClick={() => setPicking(true)}
-          className="cursor-pointer rounded-lg bg-pink-100 px-4 py-2.5 text-sm font-semibold text-pink-700 hover:bg-pink-200"
-        >
-          Buscar
-        </button>
-      </div>
-      {items.length > 0 && (
-        <div className="mt-2 overflow-x-auto rounded-lg border border-gray-200">
+      </FieldShell>
+      {items.length > 0 && expanded && (
+        <div id={listId} className="-mt-2 overflow-x-auto rounded-lg border border-gray-200 md:col-span-2">
           <table className="w-full text-sm">
             <thead className="bg-gray-50 text-left text-xs text-gray-500 uppercase">
               <tr>
@@ -185,7 +208,7 @@ export function SaleItemsField({ items, onChange, saleState, states, errors }: S
                       type="button"
                       aria-label={`Quitar ${item.name}`}
                       onClick={() => onChange(items.filter((other) => other.key !== item.key))}
-                      className="cursor-pointer text-lg text-red-500 hover:text-red-700"
+                      className="cursor-pointer text-lg leading-none text-gray-500 hover:text-gray-700"
                     >
                       &times;
                     </button>
@@ -208,6 +231,6 @@ export function SaleItemsField({ items, onChange, saleState, states, errors }: S
         confirmLabel={(count) => `Confirmar (${count})`}
         onConfirm={confirm}
       />
-    </FieldShell>
+    </>
   );
 }

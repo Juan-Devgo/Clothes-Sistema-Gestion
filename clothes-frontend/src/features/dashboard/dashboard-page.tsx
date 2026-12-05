@@ -302,7 +302,7 @@ function Sections({ data }: { data: DashboardData }) {
         <Card title="Ingresos por método de pago">
           <BarList
             empty="Sin ventas en el rango."
-            items={sales.byMethod.map((row) => ({ key: row.code, label: row.label, value: row.revenueMinor, display: money(row.revenueMinor) }))}
+            items={sales.byMethod.map((row) => ({ key: row.code ?? 'none', label: row.label, value: row.revenueMinor, display: money(row.revenueMinor) }))}
           />
         </Card>
         <Card title="Ventas por estado">

@@ -10,7 +10,7 @@ import { idsParam, shape } from './crud';
 
 const createBody = z.object({
   customerId: shape.text,
-  method: shape.text,
+  method: shape.text.nullish(),
   description: shape.text.nullish(),
   adjustmentMinor: shape.number.optional(),
   items: shape.list(itemBody),
@@ -18,7 +18,7 @@ const createBody = z.object({
 });
 
 const updateBody = z.object({
-  method: shape.text.optional(),
+  method: shape.text.nullish(),
   description: shape.text.nullish(),
   adjustmentMinor: shape.number.optional(),
   items: shape.list(itemBody.extend({ id: shape.text.optional() })).optional(),

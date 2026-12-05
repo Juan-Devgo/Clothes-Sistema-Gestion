@@ -23,7 +23,8 @@ import { parseOrThrow } from '@/domain/shared/validation';
 export interface SaleRecord {
   id: string;
   customerId: string;
-  method: PaymentMethod;
+  /** Solo obligatorio si algo se pagó de contado (`saleNeedsMethod`) */
+  method: PaymentMethod | null;
   state: SaleState;
   /** Ajuste manual: negativo descuenta, positivo incrementa */
   adjustmentMinor: Minor;
@@ -100,11 +101,33 @@ export const SALE_LIST = listSpec(['customer', 'description'], ['createdAt', 'to
 
 export const integer = (message = 'Debe ser entero') => z.number('Debe ser un número').refine(Number.isInteger, message);
 
+export const METHOD_REQUIRED = 'El método de pago es requerido';
+
 export const paymentMethod = z
   .string(REQUIRED)
-  .min(1, { message: 'El método de pago es requerido', abort: true })
+  .min(1, { message: METHOD_REQUIRED, abort: true })
   .refine(PAYMENT_METHODS.is, 'Método de pago no válido.')
   .transform((value) => value as PaymentMethod);
+
+/** Método de una venta: vacío o `null` es «sin método»; `undefined` sigue siendo «no vino» */
+export const optionalPaymentMethod = z.preprocess(
+  (value) => (value === '' ? null : value),
+  paymentMethod.nullish(),
+);
+
+/**
+ * Solo lo pagado de contado necesita método: lo que se fio o se separó no ha
+ * recibido dinero todavía (sus abonos llevan el suyo).
+ */
+export function saleNeedsMethod(states: readonly DetailState[]): boolean {
+  return states.includes('PAID');
+}
+
+/** Estados de los productos aunque la lista no sea válida (la regla del método corre igual) */
+function statesOf(items: unknown): DetailState[] {
+  if (!Array.isArray(items)) return [];
+  return items.map((item: { state?: unknown } | null) => (item?.state ?? 'PAID') as DetailState);
+}
 
 export const saleItem = z.object({
   productId: z.string(REQUIRED).min(1, 'El producto es requerido'),
@@ -119,7 +142,7 @@ export const saleItem = z.object({
 // Mismas reglas y mensajes que `clothes/types/sale/schemas.ts`
 const createSaleSchema = z.object({
   customerId: z.string(REQUIRED).trim().min(1, 'El cliente es requerido'),
-  method: paymentMethod,
+  method: optionalPaymentMethod.transform((value) => value ?? null),
   description: z
     .string('Debe ser texto')
     .trim()
@@ -132,6 +155,11 @@ const createSaleSchema = z.object({
     .object({ amountMinor: integer().positive('El monto debe ser mayor a 0'), method: paymentMethod })
     .nullish()
     .transform((value) => value ?? null),
+}).refine((sale) => sale.method !== null || !saleNeedsMethod(statesOf(sale.items)), {
+  path: ['method'],
+  message: METHOD_REQUIRED,
+  // También cuando otro campo falla, para mostrar todos los errores juntos
+  when: () => true,
 });
 
 export interface SaleItemInput {
@@ -142,7 +170,7 @@ export interface SaleItemInput {
 
 export interface CreateSaleInput {
   customerId: string;
-  method: string;
+  method?: string | null;
   description?: string | null;
   adjustmentMinor?: number;
   items: SaleItemInput[];

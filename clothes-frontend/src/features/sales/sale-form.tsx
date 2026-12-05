@@ -14,6 +14,7 @@ import { formatMoney } from '@/lib/format';
 import {
   createdMessage,
   isOwed,
+  needsMethod,
   paymentMethodsQuery,
   saleStatesQuery,
   saleViewQuery,
@@ -69,8 +70,11 @@ function SaleFormBody({ record, view, onCancel, customer: preset, ...props }: Sa
 
   const detailStates = (states.data ?? []).filter((state) => state.code !== 'COMBINED');
   const adjustmentMinor = toMinor(adjustment) ?? 0;
-  const owes = items.some((item) => isOwed(stateOfItem(item, saleState)));
+  const itemStates = items.map((item) => stateOfItem(item, saleState));
+  const owes = itemStates.some(isOwed);
   const asksFirstPayment = !record && owes;
+  // Solo lo pagado de contado exige método; lo fiado o separado aún no recibió dinero
+  const methodRequired = saleState === 'PAID' || needsMethod(itemStates);
 
   function changeSaleState(next: SaleState) {
     // Al pasar a combinado cada producto arranca con el estado que tenía la venta
@@ -81,7 +85,7 @@ function SaleFormBody({ record, view, onCancel, customer: preset, ...props }: Sa
   function submit(element: HTMLFormElement) {
     const values = formValues(element, FIELDS);
     const body: SaleInput = {
-      method,
+      method: method || null,
       description: values.description,
       adjustmentMinor,
       items: items.map((item) => ({
@@ -130,16 +134,6 @@ function SaleFormBody({ record, view, onCancel, customer: preset, ...props }: Sa
         errors={errors.adjustmentMinor}
       />
       <SelectField
-        label="Método de Pago"
-        name="method"
-        required
-        options={toOptions(methods.data)}
-        placeholder="Selecciona un método"
-        value={method}
-        onChange={setMethod}
-        errors={errors.method}
-      />
-      <SelectField
         label="Estado"
         name="state"
         required
@@ -147,6 +141,17 @@ function SaleFormBody({ record, view, onCancel, customer: preset, ...props }: Sa
         value={saleState}
         onChange={(next) => changeSaleState(next as SaleState)}
         hint={saleState === 'COMBINED' ? 'Elige el estado de cada producto en la tabla.' : undefined}
+      />
+      <SelectField
+        label="Método de Pago"
+        name="method"
+        required={methodRequired}
+        options={toOptions(methods.data)}
+        placeholder={methodRequired ? 'Selecciona un método' : 'Sin método'}
+        value={method}
+        onChange={setMethod}
+        hint={methodRequired ? undefined : 'Opcional: nada se paga de contado.'}
+        errors={errors.method}
       />
       {asksFirstPayment && (
         <>
@@ -159,13 +164,14 @@ function SaleFormBody({ record, view, onCancel, customer: preset, ...props }: Sa
             placeholder="Opcional"
             hint="El abono queda registrado sobre esta compra."
             icon={<DollarIcon />}
-            errors={errorsUnder(errors, 'firstPayment')}
+            errors={[...(errors.firstPayment ?? []), ...(errors['firstPayment.amountMinor'] ?? [])]}
           />
           <SelectField
             label="Método del pago inicial"
             name="firstPaymentMethod"
             options={toOptions(methods.data)}
-            placeholder="El mismo de la venta"
+            placeholder={method ? 'El mismo de la venta' : 'Selecciona un método'}
+            errors={errors['firstPayment.method']}
           />
         </>
       )}

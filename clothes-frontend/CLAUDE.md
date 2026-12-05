@@ -13,7 +13,10 @@ Frontend de clothes (React 19 + TanStack Router/Query + Tailwind), servido por B
 - **Toasts:** `react-hot-toast` (no `react-toastify`).
 - **Moneda:** solo COP por ahora (el backend rechaza otras).
 - **Ventas:** al borrar una venta el backend borra sus pagos. El diálogo de confirmación debe
-  advertir que se eliminarán los pagos asociados.
+  advertir que se eliminarán los pagos asociados. En el formulario el estado va antes del método,
+  que solo es obligatorio si algún producto queda pagado (`needsMethod`, misma regla del backend);
+  sin método se manda `null` y se muestra «Sin método» (`methodLabel`). Cliente y productos comparten
+  fila; la tabla de productos va debajo a lo ancho y se pliega.
 - **Módulos con tabla** (`tableModule` en `router.tsx`): `CrudTable` + `useRecordForm` + `RecordForm`
   (`submitWith` corta la propagación: los modales son portales al `<body>`, pero el evento de React
   sube por el árbol de componentes y enviaría el formulario de afuera). Selección de registros con `RecordPicker` (fuente del servidor o filas locales).

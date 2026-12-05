@@ -1,7 +1,7 @@
 import * as z from 'zod';
 import { REQUIRED } from '@/domain/shared/fields';
 import { parseOrThrow } from '@/domain/shared/validation';
-import { integer, paymentMethod, saleItem } from './sale';
+import { integer, optionalPaymentMethod, paymentMethod, saleItem } from './sale';
 
 /**
  * Entradas de lo que mueve una cuenta después de vender: abonos, unidades
@@ -35,7 +35,8 @@ const accountProductsSchema = z.object({
 });
 
 const saleChangesSchema = z.object({
-  method: paymentMethod.optional(),
+  // `null` (o vacío) deja la venta sin método; sin el campo no cambia
+  method: optionalPaymentMethod,
   description: description.nullish().transform((value) => (value === null ? '' : value)),
   adjustmentMinor: integer().optional(),
   // Los que traen `id` son detalles que ya estaban; los demás se agregan
@@ -63,7 +64,7 @@ export interface AccountProductsInput {
   items: { productId: string; quantity: number; state?: string }[];
 }
 export interface SaleChangesInput {
-  method?: string;
+  method?: string | null;
   description?: string | null;
   adjustmentMinor?: number;
   items?: { id?: string; productId: string; quantity: number; state?: string }[];

@@ -83,7 +83,8 @@ export interface DashboardData {
   sales: {
     trend: TrendPoint[];
     topProducts: { id: string; name: string; quantity: number; revenueMinor: number; category: string | null }[];
-    byMethod: { code: string; label: string; revenueMinor: number }[];
+    /** `code` `null`: ventas sin método (solo fiado o separado) */
+    byMethod: { code: string | null; label: string; revenueMinor: number }[];
     byState: Labeled[];
     todayRevenueMinor: number;
     weekRevenueMinor: number;

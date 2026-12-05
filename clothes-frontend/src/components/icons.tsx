@@ -96,6 +96,14 @@ export function ChevronLeftIcon({ className = 'size-5' }: IconProps) {
   );
 }
 
+export function ChevronDownIcon({ className = 'size-5' }: IconProps) {
+  return (
+    <svg {...outline} className={className}>
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  );
+}
+
 export function ChevronRightIcon({ className = 'size-5' }: IconProps) {
   return (
     <svg {...outline} className={className}>

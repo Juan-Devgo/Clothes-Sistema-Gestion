@@ -147,6 +147,13 @@ describe('ventas', () => {
     expect(within(await rowOf('Ana Pérez')).getByText('Pagado')).toBeDefined();
   });
 
+  test('una venta sin método lo dice en la lista', async () => {
+    api = fakeApi({ ...base, 'GET /sales': () => page([{ ...OWED, method: null }]) });
+    renderApp('/control-panel/sales');
+
+    expect(within(await rowOf('Luis Gómez')).getByText('Sin método')).toBeDefined();
+  });
+
   test('crea una venta fiada con ajuste y pago inicial', async () => {
     api = fakeApi({ ...base, 'POST /sales': () => created(OWED, null, 0) });
     const user = userEvent.setup();
@@ -182,6 +189,64 @@ describe('ventas', () => {
       }),
     );
     expect(await screen.findByText('¡Venta creada exitosamente!')).toBeDefined();
+  });
+
+  test('el estado va antes del método, que solo es obligatorio si algo se paga de contado', async () => {
+    api = fakeApi({ ...base, 'POST /sales': () => created({ ...OWED, method: null }, null, 0) });
+    const user = userEvent.setup();
+    renderApp('/control-panel/sales');
+
+    await user.click(await screen.findByRole('button', { name: 'Crear Nuevo' }));
+    const form = dialogNamed('Nueva Venta');
+    const state = within(form).getByLabelText(STATE_LABEL);
+    const method = () => within(form).getByLabelText(/^Método de Pago/);
+    expect(state.compareDocumentPosition(method()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect((method() as HTMLSelectElement).required).toBe(true);
+
+    await pickCustomerAndProduct(user, form);
+    await user.selectOptions(state, 'CREDIT');
+    expect((method() as HTMLSelectElement).required).toBe(false);
+    expect(within(form).getByText('Opcional: nada se paga de contado.')).toBeDefined();
+
+    // Combinado con un producto pagado vuelve a exigirlo
+    await user.selectOptions(state, 'COMBINED');
+    expect((method() as HTMLSelectElement).required).toBe(false);
+    await user.selectOptions(within(form).getByLabelText('Estado de Blusa roja'), 'PAID');
+    expect((method() as HTMLSelectElement).required).toBe(true);
+    await user.selectOptions(within(form).getByLabelText('Estado de Blusa roja'), 'SEPARATE');
+
+    await user.click(within(form).getByRole('button', { name: 'Crear Venta' }));
+    await waitFor(() =>
+      expect(api!.callsTo('POST /sales')[0]?.body).toMatchObject({
+        method: null,
+        items: [{ productId: 'p-1', quantity: 1, state: 'SEPARATE' }],
+        firstPayment: null,
+      }),
+    );
+  });
+
+  test('la lista de productos se pliega y se quitan con la x gris', async () => {
+    api = fakeApi(base);
+    const user = userEvent.setup();
+    renderApp('/control-panel/sales');
+
+    await user.click(await screen.findByRole('button', { name: 'Crear Nuevo' }));
+    const form = dialogNamed('Nueva Venta');
+    await pickCustomerAndProduct(user, form);
+
+    const toggle = within(form).getByRole('button', { name: '1 producto(s)' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    const remove = within(form).getByRole('button', { name: 'Quitar Blusa roja' });
+    expect(remove.className).toContain('text-gray-500');
+    expect(remove.className).not.toContain('text-red');
+
+    await user.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(within(form).queryByLabelText('Cantidad de Blusa roja')).toBeNull();
+    await user.click(toggle);
+    await user.click(within(form).getByRole('button', { name: 'Quitar Blusa roja' }));
+    expect(within(form).queryByRole('button', { name: /producto\(s\)/ })).toBeNull();
+    expect(within(form).getByText('Selecciona productos')).toBeDefined();
   });
 
   test('el selector de productos no confirma vacío ni anida su formulario', async () => {

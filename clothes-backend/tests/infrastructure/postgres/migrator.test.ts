@@ -31,13 +31,17 @@ describe('partir una migración de Postgres en sentencias', () => {
   });
 
   test('las migraciones del repositorio se parten sin perder sentencias', () => {
-    expect(POSTGRES_MIGRATIONS.map((migration) => migration.name)).toEqual(['0001_init.sql']);
+    expect(POSTGRES_MIGRATIONS.map((migration) => migration.name)).toEqual([
+      '0001_init.sql',
+      '0002_sale_method_optional.sql',
+    ]);
 
-    const [init] = POSTGRES_MIGRATIONS;
-    const separators = init!.sql.split('\n').filter((line) => /^--\s*statement\s*$/.test(line.trim())).length;
-    const statements = splitStatements(init!.sql);
-    expect(statements).toHaveLength(separators);
-    for (const statement of statements) expect(statement).toMatch(/^(CREATE|INSERT) /);
+    for (const migration of POSTGRES_MIGRATIONS) {
+      const separators = migration.sql.split('\n').filter((line) => /^--\s*statement\s*$/.test(line.trim())).length;
+      const statements = splitStatements(migration.sql);
+      expect(statements).toHaveLength(separators);
+      for (const statement of statements) expect(statement).toMatch(/^(CREATE|INSERT|ALTER) /);
+    }
   });
 });
 
@@ -53,6 +57,20 @@ describeOnEngine(POSTGRES_ENGINE, 'migraciones contra el servidor', (engine) => 
     expect(tables.map((table) => table.name)).toContain('schema_migrations');
     expect(tables).toHaveLength(22);
     expect(await db().persistence.migrate()).toEqual([]);
+  });
+
+  test('0002: el método de la venta acepta NULL y conserva su CHECK', async () => {
+    const [column] = await db().query<{ nullable: string }>(
+      `SELECT is_nullable AS nullable FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'sales' AND column_name = 'method'`,
+    );
+    expect(column).toEqual({ nullable: 'YES' });
+    const checks = await db().query<{ name: string }>(
+      `SELECT c.conname AS name FROM pg_constraint c JOIN pg_class t ON t.oid = c.conrelid
+        WHERE t.relname = 'sales' AND t.relnamespace = current_schema()::regnamespace
+          AND c.contype = 'c' AND pg_get_constraintdef(c.oid) LIKE '%method%'`,
+    );
+    expect(checks).toHaveLength(1);
   });
 
   test('una migración que falla no deja nada a medias', async () => {
