@@ -159,7 +159,7 @@ export function SaleItemsField({ items, onChange, saleState, states, errors }: S
                   <tr>
                     <th className="px-3 py-2">Producto</th>
                     <th className="px-3 py-2">Cantidad</th>
-                    <th className="px-3 py-2">Estado</th>
+                    <th className="px-3 py-2 text-center">Estado</th>
                     <th className="px-3 py-2">Precio</th>
                     <th className="px-3 py-2">Subtotal</th>
                     <th className="px-3 py-2">
@@ -184,7 +184,7 @@ export function SaleItemsField({ items, onChange, saleState, states, errors }: S
                           className="w-20 rounded-md border border-gray-300 px-2 py-1"
                         />
                       </td>
-                      <td className="px-3 py-2">
+                      <td className="px-3 py-2 text-center">
                         {combined ? (
                           <select
                             aria-label={`Estado de ${item.name}`}

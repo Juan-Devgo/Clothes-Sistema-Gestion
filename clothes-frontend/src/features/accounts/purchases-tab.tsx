@@ -36,13 +36,14 @@ export function PurchasesTab({ customer, account }: { customer: Customer; accoun
         id: 'method',
         accessorKey: 'method',
         header: 'Método',
-        meta: { hideBelow: 'md' },
+        meta: { className: 'text-center', hideBelow: 'md' },
         cell: ({ row }) => <MethodBadge methods={methods.data} code={row.original.method} />,
       },
       {
         id: 'state',
         accessorKey: 'state',
         header: 'Estado',
+        meta: { className: 'text-center' },
         cell: ({ row }) => <StateBadge code={row.original.state} label={labelOf(states.data, row.original.state)} colors={SALE_STATE_COLORS} />,
       },
       {

@@ -1,7 +1,7 @@
 import type { ColumnDef } from '@tanstack/react-table';
 import { useMemo, useState } from 'react';
 import { LinkIcon, PersonIcon } from '@/components/icons';
-import { StateBadge, Truncated } from '@/components/table/cells';
+import { Dash, StateBadge, Truncated } from '@/components/table/cells';
 import { CrudTable, RowButton, buttonColumn } from '@/components/table/crud-table';
 import type { SearchField } from '@/components/table/data-table';
 import { ACCOUNT_STATE_COLORS, ACCOUNT_STATES } from '@/features/accounts/api';
@@ -24,9 +24,10 @@ const columns: ColumnDef<Customer, any>[] = [
     id: 'accountState',
     header: 'Estado de cuenta',
     enableSorting: false,
+    meta: { className: 'text-center' },
     cell: ({ row }) => {
       const state = row.original.account?.state;
-      if (!state) return <span className="text-gray-500">Sin estado</span>;
+      if (!state) return <Dash />;
       return <StateBadge code={state} label={ACCOUNT_STATES[state].label} colors={ACCOUNT_STATE_COLORS} />;
     },
   },

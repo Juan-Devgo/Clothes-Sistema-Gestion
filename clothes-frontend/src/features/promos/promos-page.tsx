@@ -23,6 +23,7 @@ const columns: ColumnDef<Promo, any>[] = [
     id: 'status',
     header: 'Estado',
     enableSorting: false,
+    meta: { className: 'text-center' },
     cell: ({ row }) => {
       const status = promoStatus(row.original);
       return <StateBadge code={status.code} label={status.label} colors={PROMO_STATUS_COLORS} />;

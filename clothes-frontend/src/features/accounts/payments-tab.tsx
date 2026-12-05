@@ -130,6 +130,7 @@ export function PaymentsTab({ account }: { account: Account }) {
         id: 'method',
         accessorKey: 'method',
         header: 'Método',
+        meta: { className: 'text-center' },
         cell: ({ row }) => <StateBadge code={row.original.method} label={labelOf(methods.data, row.original.method)} colors={PAYMENT_METHOD_COLORS} />,
       },
       { id: 'applied', header: 'Aplica a', enableSorting: false, cell: ({ row }) => applied(row.original) },

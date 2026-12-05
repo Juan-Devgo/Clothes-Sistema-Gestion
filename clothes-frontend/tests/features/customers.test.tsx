@@ -73,9 +73,18 @@ describe('clientes', () => {
     renderApp('/control-panel/customers');
 
     const row = (await screen.findByText('Pérez')).closest('tr')!;
-    expect(within(row).getByText('Crédito')).toBeDefined();
+    expect(within(row).getByText('Crédito').closest('td')!.className).toContain('text-center');
     expect(within(row).getByText('15 de marzo')).toBeDefined();
     expect(within(row).getByRole('button', { name: 'Ver cuenta de Ana Pérez' })).toBeDefined();
+  });
+
+  test('un cliente sin cuenta muestra un guion en el estado', async () => {
+    api = fakeApi({ ...base, 'GET /customers': () => page([{ ...BETO, account: null }]) });
+    renderApp('/control-panel/customers');
+
+    const row = (await screen.findByText('Ruiz')).closest('tr')!;
+    expect(within(row).getByText('-').closest('td')!.className).toContain('text-center');
+    expect(within(row).queryByText('Sin estado')).toBeNull();
   });
 
   test('crea un cliente', async () => {

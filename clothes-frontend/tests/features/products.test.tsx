@@ -79,8 +79,10 @@ describe('productos', () => {
 
     const row = (await screen.findByText('Blusa roja')).closest('tr')!;
     expect(within(row).getByText(formatMoney(5_000_000, 'COP'))).toBeDefined();
-    expect(within(row).getByText('Ropa')).toBeDefined();
-    expect(within(row).getByText('Con Stock')).toBeDefined();
+    // Enumeraciones centradas, como en ventas
+    expect(within(row).getByText('Ropa').closest('td')!.className).toContain('text-center');
+    expect(within(row).getByText('Blusa').closest('td')!.className).toContain('text-center');
+    expect(within(row).getByText('Con Stock').closest('td')!.className).toContain('text-center');
     expect(within(row).getByRole('switch', { name: 'Desactivar Blusa roja' }).getAttribute('aria-checked')).toBe('true');
     const retired = screen.getByRole('switch', { name: 'Activar Botas' }).closest('tr')!;
     expect(within(retired).getByRole('switch', { name: 'Activar Botas' }).getAttribute('aria-checked')).toBe('false');
