@@ -118,6 +118,7 @@ describe('promociones', () => {
     await user.click(await screen.findByRole('button', { name: 'Crear Nuevo' }));
     const form = dialogNamed('Nueva Promoción');
     await user.selectOptions(within(form).getByLabelText(/^Tipo de descuento/), 'fixed');
+    expect(within(form).getByLabelText(/^Monto/).getAttribute('step')).toBe('1000');
     await user.type(within(form).getByLabelText(/^Monto/), '20000');
     await user.click(within(form).getByRole('button', { name: 'Crear Promoción' }));
 

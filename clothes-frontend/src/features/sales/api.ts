@@ -20,14 +20,30 @@ export const SALE_STATE_COLORS: Record<string, string> = {
   COMBINED: 'bg-purple-100 text-purple-800',
 };
 
+/** Tono de cada método, cercano al de su marca; sin método (o uno nuevo), gris */
+export const PAYMENT_METHOD_COLORS = {
+  CASH: 'bg-emerald-100 text-emerald-800',
+  ADDI: 'bg-sky-100 text-sky-800',
+  DAVIPLATA: 'bg-rose-100 text-rose-800',
+  NEQUI: 'bg-fuchsia-100 text-fuchsia-800',
+  SISTECREDITO: 'bg-orange-100 text-orange-800',
+} satisfies Record<string, string>;
+
 /** Lo fiado se debe: va a la cuenta del cliente y admite pago inicial */
 export const isOwed = (state: string) => state === 'CREDIT' || state === 'SEPARATE';
+
+/** El método solo hace falta si algo se pagó de contado (la misma regla del backend) */
+export const needsMethod = (states: readonly string[]) => states.includes('PAID');
+
+/** Venta sin método, como cualquier valor de catálogo ausente */
+export const NO_METHOD = '-';
 
 export interface Sale {
   id: string;
   customerId: string;
   customer: { id: string; firstName: string; lastName: string };
-  method: string;
+  /** `null`: nada se pagó de contado (solo fiado o separado) */
+  method: string | null;
   state: SaleState;
   /** Negativo descuenta, positivo incrementa */
   adjustmentMinor: number;
@@ -102,7 +118,8 @@ export interface SaleItemInput {
 /** Crear manda cliente y pago inicial; editar, solo lo demás */
 export interface SaleInput {
   customerId?: string;
-  method: string;
+  /** `null` deja la venta sin método (solo si nada se pagó de contado) */
+  method: string | null;
   description: string;
   adjustmentMinor?: number;
   items: SaleItemInput[];
@@ -140,6 +157,10 @@ export const saleStatesQuery = catalogQuery('/sales/states');
 export const labelOf = (entries: readonly CatalogEntry[] | undefined, code: string) =>
   entries?.find((entry) => entry.code === code)?.label ?? code;
 
+/** Etiqueta del método de una venta, que puede no tenerlo */
+export const methodLabel = (methods: readonly CatalogEntry[] | undefined, code: string | null) =>
+  code === null ? NO_METHOD : labelOf(methods, code);
+
 /** Aviso al crear, como la app anterior cuando lo fiado se suma a la compra abierta */
 export function createdMessage(sale: Sale): string {
   if (!sale.merged) return '¡Venta creada exitosamente!';
@@ -160,7 +181,7 @@ export function salesExcel(methods: readonly CatalogEntry[], states: readonly Ca
       { header: 'Cliente', key: 'customer', value: (sale) => fullName(sale.customer), width: 28 },
       { header: 'Monto', key: 'totalMinor', value: (sale) => toMajor(sale.totalMinor) },
       { header: 'Abonado', key: 'paidMinor', value: (sale) => toMajor(sale.paidMinor) },
-      { header: 'Método', key: 'method', value: (sale) => labelOf(methods, sale.method) },
+      { header: 'Método', key: 'method', value: (sale) => methodLabel(methods, sale.method) },
       { header: 'Estado', key: 'state', value: (sale) => labelOf(states, sale.state) },
       { header: 'Productos', key: 'productsCount' },
       { header: 'Descripción', key: 'description', width: 40 },

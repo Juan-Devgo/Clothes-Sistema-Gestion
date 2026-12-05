@@ -13,10 +13,16 @@ Frontend de clothes (React 19 + TanStack Router/Query + Tailwind), servido por B
 - **Toasts:** `react-hot-toast` (no `react-toastify`).
 - **Moneda:** solo COP por ahora (el backend rechaza otras).
 - **Ventas:** al borrar una venta el backend borra sus pagos. El diálogo de confirmación debe
-  advertir que se eliminarán los pagos asociados.
+  advertir que se eliminarán los pagos asociados. En el formulario el estado va antes del método,
+  que solo es obligatorio si algún producto queda pagado (`needsMethod`, misma regla del backend);
+  sin método se manda `null` y se muestra `-` (`MethodBadge`, `Dash`), como todo valor de catálogo ausente. Cliente y productos comparten
+  fila; la tabla de productos va debajo a lo ancho y se pliega.
 - **Módulos con tabla** (`tableModule` en `router.tsx`): `CrudTable` + `useRecordForm` + `RecordForm`
   (`submitWith` corta la propagación: los modales son portales al `<body>`, pero el evento de React
   sube por el árbol de componentes y enviaría el formulario de afuera). Selección de registros con `RecordPicker` (fuente del servidor o filas locales).
+  Clic en la fila: con `onRowClick` de `CrudTable` abre el detalle (cuenta del cliente, detalles de
+  producto y de venta) y solo el checkbox selecciona; sin `onRowClick`, el clic marca la fila. Los
+  controles dentro de la fila no cuentan como clic en ella.
   Una mutación que mueve una cuenta refresca cuentas, ventas, clientes y productos
   (`useAccountRefresh`, `refreshKeys` de `CrudTable`).
 - **Resumen de compra:** PNG dibujado en canvas (`features/accounts/summary-image.ts`, mismo diseño
@@ -25,7 +31,10 @@ Frontend de clothes (React 19 + TanStack Router/Query + Tailwind), servido por B
   (escritorio) se copia al portapapeles antes de abrir `wa.me` (con la pestaña nueva al frente se pierde
   el foco y la copia falla); si no se puede copiar, se descarga.
 - **Panel de control** (`features/dashboard/`): rango, moneda y umbral viven en la URL
-  (`dashboardSearchRoute`). Gráficos en HTML/CSS, sin canvas (happy-dom no lo tiene): una serie por
+  (`dashboardSearchRoute`). `GET /dashboard` cuesta muchas consultas: `dashboardQuery` va con
+  `enabled: false` y solo se pide con el botón «Calcular indicadores» (`refetch`), en el centro del
+  panel vacío y en la barra de filtros cuando ya hay cifras; cambiar filtros
+  deja las cifras anteriores con un aviso, y filtros ya calculados salen de la caché. Gráficos en HTML/CSS, sin canvas (happy-dom no lo tiene): una serie por
   gráfico, un solo tono, valores escritos y tabla oculta para lectores de pantalla.
 - Tests primero (`bun test`, happy-dom + Testing Library). `tests/support/fake-api.ts` simula el
   backend; `tests/support/render-app.tsx` monta la app completa en una ruta.

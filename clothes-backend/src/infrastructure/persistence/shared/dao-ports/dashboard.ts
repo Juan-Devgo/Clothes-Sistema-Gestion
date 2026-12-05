@@ -45,7 +45,7 @@ export interface TopProductRow {
   revenue: number;
 }
 
-export interface CodeRevenueRow<C extends string> {
+export interface CodeRevenueRow<C extends string | null> {
   code: C;
   revenue: number;
 }
@@ -153,7 +153,8 @@ export interface DashboardDaoPort {
   trend(params: SalesParams): Awaitable<TrendRow[]>;
   /** Por unidades vendidas; desempata por ingreso y nombre */
   topProducts(params: SalesParams, limit: number): Awaitable<TopProductRow[]>;
-  salesByMethod(params: SalesParams): Awaitable<CodeRevenueRow<PaymentMethod>[]>;
+  /** `code` `null`: ventas sin método (solo fiado o separado) */
+  salesByMethod(params: SalesParams): Awaitable<CodeRevenueRow<PaymentMethod | null>[]>;
   salesByState(params: SalesParams): Awaitable<CodeCountRow<SaleState>[]>;
   customerTotals(start: string, end: string): Awaitable<CustomerTotalsRow>;
   /** Edad cumplida a `today` de cada cliente con fecha de nacimiento, agrupada; sin orden */

@@ -169,6 +169,49 @@ describe('DataTable en modo local', () => {
     expect(screen.getByText('10 seleccionados')).toBeDefined();
   });
 
+  test('selección: un clic en la fila la marca y otro la desmarca', async () => {
+    const user = userEvent.setup();
+    render(<DataTable columns={columns} data={people} getRowId={(p) => p.id} selectable />);
+    const checkbox = screen.getByRole('checkbox', { name: 'Seleccionar fila p2' }) as HTMLInputElement;
+
+    await user.click(screen.getByText('Persona 02'));
+    expect(checkbox.checked).toBe(true);
+    expect(bodyRows()[1]!.getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByText('1 seleccionados')).toBeDefined();
+
+    await user.click(screen.getByText('Persona 02'));
+    expect(checkbox.checked).toBe(false);
+  });
+
+  test('onRowClick: los controles de la fila no cuentan como clic en la fila', async () => {
+    const user = userEvent.setup();
+    const onRowClick = mock((_row: Person) => {});
+    const onButton = mock(() => {});
+    const withButton: ColumnDef<Person>[] = [
+      ...columns,
+      { id: 'actions', cell: () => <button type="button" onClick={onButton}>Editar</button> },
+    ];
+    render(
+      <DataTable
+        columns={withButton}
+        data={people}
+        getRowId={(p) => p.id}
+        onRowClick={onRowClick}
+        isRowSelected={(p) => p.id === 'p1'}
+      />,
+    );
+
+    await user.click(screen.getAllByRole('button', { name: 'Editar' })[0]!);
+    expect(onButton).toHaveBeenCalledTimes(1);
+    expect(onRowClick).not.toHaveBeenCalled();
+
+    await user.click(screen.getByText('Persona 03'));
+    expect(onRowClick).toHaveBeenCalledTimes(1);
+    expect(onRowClick.mock.calls[0]![0].id).toBe('p3');
+    expect(bodyRows()[0]!.getAttribute('aria-selected')).toBe('true');
+    expect(bodyRows()[2]!.getAttribute('aria-selected')).toBe('false');
+  });
+
   test('las acciones normales se ocultan mientras hay selección', async () => {
     const user = userEvent.setup();
     render(

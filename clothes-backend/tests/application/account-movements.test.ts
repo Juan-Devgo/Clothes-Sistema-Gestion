@@ -218,6 +218,18 @@ describeEachEngine('movimientos de la cuenta', (engine) => {
       expect(onlyBlusa).toMatchObject({ state: 'PAID', productsCount: 1 });
     });
 
+    test('el método se puede quitar mientras no haya nada pagado de contado', async () => {
+      const sale = await creditSale();
+      expect(await c.sales.update.execute(sale.id, { method: null })).toMatchObject({ method: null, state: 'CREDIT' });
+      expect(await c.sales.update.execute(sale.id, { description: 'Sin cambios de método' })).toMatchObject({ method: null });
+
+      const required = { method: ['El método de pago es requerido'] };
+      const paid = [{ id: sale.details[0]!.id, productId: jean, quantity: 1, state: 'PAID' }];
+      expect(await asyncFieldErrorsOf(() => c.sales.update.execute(sale.id, { items: paid }))).toEqual(required);
+      expect(await c.sales.update.execute(sale.id, { method: 'CASH', items: paid })).toMatchObject({ method: 'CASH', state: 'PAID' });
+      expect(await asyncFieldErrorsOf(() => c.sales.update.execute(sale.id, { method: '' }))).toEqual(required);
+    });
+
     test('validación al editar', async () => {
       const sale = await creditSale();
       expect(await asyncFieldErrorsOf(() => c.sales.update.execute(sale.id, { method: 'BITCOIN', items: [] }))).toEqual({

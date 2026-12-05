@@ -17,6 +17,14 @@ export function nocase(expression: string, dir: Direction = 'ASC'): string {
   return ordered(`lower(${expression})`, dir);
 }
 
+/** Columna con el total del listado que `page` agrega a cada fila y luego quita */
+const PAGE_TOTAL = 'page_total_count';
+
+function withoutTotal<VRow>(row: VRow & { [PAGE_TOTAL]: number }): VRow {
+  const { [PAGE_TOTAL]: _total, ...rest } = row;
+  return rest as VRow;
+}
+
 export interface ViewSpec<F extends string, S extends string> {
   /** `SELECT … FROM …` sin `ORDER BY`. Sus columnas son las de la fila de la vista. */
   sql: string;
@@ -77,12 +85,19 @@ export class View<VRow, F extends string, S extends string> implements ViewPort<
     }
 
     const from = this.from(where);
-    const total = (await this.db.get<{ total: number }>(`SELECT COUNT(*) AS total ${from}`, bindings))?.total ?? 0;
-    const rows = await this.db.all<VRow>(
-      `SELECT * ${from} ORDER BY ${this.orderBy(query)} LIMIT CAST(:limit AS integer) OFFSET CAST(:offset AS integer)`,
-      { ...bindings, limit: query.pageSize, offset: (query.page - 1) * query.pageSize },
+    const offset = (query.page - 1) * query.pageSize;
+    // El total viaja en cada fila (`COUNT(*) OVER ()` cuenta antes del LIMIT): una sola
+    // sentencia por página, que con la Data API es una llamada HTTP menos.
+    const counted = await this.db.all<VRow & { [PAGE_TOTAL]: number }>(
+      `SELECT v.*, COUNT(*) OVER () AS ${PAGE_TOTAL} ${from} ORDER BY ${this.orderBy(query)} LIMIT CAST(:limit AS integer) OFFSET CAST(:offset AS integer)`,
+      { ...bindings, limit: query.pageSize, offset },
     );
 
-    return { rows, total };
+    const [first] = counted;
+    if (first) return { rows: counted.map(withoutTotal), total: first[PAGE_TOTAL] };
+    // Página vacía: no hay fila que traiga el total. En la primera es 0; más allá del final se cuenta.
+    if (offset === 0) return { rows: [], total: 0 };
+    const total = (await this.db.get<{ total: number }>(`SELECT COUNT(*) AS total ${from}`, bindings))?.total ?? 0;
+    return { rows: [], total };
   }
 }

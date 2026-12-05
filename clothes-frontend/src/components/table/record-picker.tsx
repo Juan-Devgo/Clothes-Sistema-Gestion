@@ -142,6 +142,10 @@ function PickerBody<T extends Identified>({
               : undefined
           }
           searchFields={searchFields}
+          onRowClick={(row) => {
+            if (!disabledIds?.has(row.id)) toggle(row);
+          }}
+          isRowSelected={(row) => selected.has(row.id)}
         />
       </div>
       <form onSubmit={submitWith(() => onConfirm(chosen))}>

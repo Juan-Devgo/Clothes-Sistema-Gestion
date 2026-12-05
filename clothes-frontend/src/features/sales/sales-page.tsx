@@ -21,6 +21,7 @@ import {
   salesExcel,
   type Sale,
 } from './api';
+import { MethodBadge } from './method-badge';
 import { SaleDetailsModal } from './sale-details';
 import { SaleForm } from './sale-form';
 
@@ -49,11 +50,7 @@ function salesColumns(methods?: readonly CatalogEntry[], states?: readonly Catal
       accessorKey: 'method',
       header: 'Método',
       meta: { className: 'text-center', hideBelow: 'md' },
-      cell: ({ row }) => (
-        <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-700">
-          {labelOf(methods, row.original.method)}
-        </span>
-      ),
+      cell: ({ row }) => <MethodBadge methods={methods} code={row.original.method} />,
     },
     {
       id: 'state',
@@ -114,6 +111,7 @@ export function SalesPage() {
         deletedMessage="¡Venta eliminada exitosamente!"
         deleteWarning={(row) => (row.paymentsCount > 0 ? `${PAYMENTS_WARNING} (${row.paymentsCount}).` : undefined)}
         rowActions={rowActions}
+        onRowClick={setDetails}
         refreshKeys={REFRESH_KEYS}
         modalSize="2xl"
         bulk={{

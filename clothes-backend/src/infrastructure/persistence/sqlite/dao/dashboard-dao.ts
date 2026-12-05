@@ -112,9 +112,9 @@ export class DashboardDao implements DashboardDaoPort {
       .all({ ...params, limit });
   }
 
-  salesByMethod(params: SalesParams): CodeRevenueRow<PaymentMethod>[] {
+  salesByMethod(params: SalesParams): CodeRevenueRow<PaymentMethod | null>[] {
     return this.db
-      .query<CodeRevenueRow<PaymentMethod>, SalesParams>(
+      .query<CodeRevenueRow<PaymentMethod | null>, SalesParams>(
         `${SALE_TOTALS}
          SELECT method AS code, SUM(total) AS revenue FROM sale_totals
           WHERE ${IN_WINDOW} GROUP BY method ORDER BY revenue DESC, code`,

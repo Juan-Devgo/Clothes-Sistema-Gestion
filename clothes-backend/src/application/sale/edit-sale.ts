@@ -1,7 +1,7 @@
 import { isOwedState } from '@/domain/catalog/states';
 import type { AccountRecord } from '@/domain/ledger/ledger-repository';
 import { parseSaleChanges, parseSaleNote, type SaleChangesInput, type SaleNoteInput } from '@/domain/sale/movements';
-import type { DetailRecord, SaleRecord, SaleView } from '@/domain/sale/sale';
+import { METHOD_REQUIRED, saleNeedsMethod, type DetailRecord, type SaleRecord, type SaleView } from '@/domain/sale/sale';
 import { BUSINESS_TIME_ZONE } from '@/domain/shared/dates';
 import { NotFoundError, ValidationError } from '@/domain/shared/errors';
 import { accountOfCustomer } from '../account/account-use-cases';
@@ -39,10 +39,15 @@ export class UpdateSale {
       const account = await accountOfCustomer(this.deps.ledgers, sale.customerId);
       const now = this.deps.clock.now();
 
+      const method = changes.method === undefined ? sale.method : changes.method;
+      if (method === null && saleNeedsMethod(await this.statesAfter(sale, changes.items))) {
+        throw new ValidationError({ method: [METHOD_REQUIRED] });
+      }
+
       if (changes.items) await this.replaceItems(sale, changes.items, account, now);
       await this.deps.sales.save({
         ...sale,
-        method: changes.method ?? sale.method,
+        method,
         description: changes.description ?? sale.description,
         adjustmentMinor: changes.adjustmentMinor ?? sale.adjustmentMinor,
         updatedAt: now.toISOString(),
@@ -57,6 +62,12 @@ export class UpdateSale {
     const sale = await this.deps.sales.findById(saleId);
     if (!sale) throw this.deps.notFound();
     return sale;
+  }
+
+  /** Estados registrados que tendrá la venta: los de la edición o, sin ella, los que ya tiene */
+  private async statesAfter(sale: SaleRecord, items: SaleItems | undefined) {
+    if (items) return items.map((item) => item.state);
+    return (await this.deps.sales.details(sale.id)).map((detail) => detail.state);
   }
 
   private async replaceItems(sale: SaleRecord, items: SaleItems, account: AccountRecord, now: Date): Promise<void> {

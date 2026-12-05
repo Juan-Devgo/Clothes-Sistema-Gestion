@@ -32,6 +32,7 @@ export function SuppliesPage() {
         id: 'state',
         accessorKey: 'state',
         header: 'Estado',
+        meta: { className: 'text-center' },
         cell: ({ row }) => <StateBadge code={row.original.state} label={labelOf(row.original.state)} colors={STOCK_STATE_COLORS} />,
       },
       {

@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
 import { useId, useState } from 'react';
 import { FieldShell } from '@/components/form/fields';
-import { CartIcon } from '@/components/icons';
+import { CartIcon, ChevronDownIcon } from '@/components/icons';
 import { StateBadge, Truncated } from '@/components/table/cells';
 import type { SearchField } from '@/components/table/data-table';
 import { RecordPicker } from '@/components/table/record-picker';
@@ -85,10 +85,16 @@ interface SaleItemsFieldProps {
   errors?: readonly string[];
 }
 
-/** Productos de la venta: selector, cantidades, estado de cada uno y subtotales */
+/**
+ * Productos de la venta: el selector ocupa una columna (al lado del cliente) y
+ * la tabla de cantidades, estados y subtotales va debajo a lo ancho y se puede
+ * plegar.
+ */
 export function SaleItemsField({ items, onChange, saleState, states, errors }: SaleItemsFieldProps) {
   const id = useId();
+  const listId = useId();
   const [picking, setPicking] = useState(false);
+  const [expanded, setExpanded] = useState(true);
   const options = useQuery(productOptionsQuery);
   const all = options.data ?? [];
   const chosenIds = new Set(items.map((item) => item.productId));
@@ -102,98 +108,120 @@ export function SaleItemsField({ items, onChange, saleState, states, errors }: S
     const keptIds = new Set(kept.map((item) => item.productId));
     onChange([...kept, ...rows.filter((row) => !keptIds.has(row.id)).map(itemOfOption)]);
     setPicking(false);
+    setExpanded(true);
   }
 
   const change = (key: string, patch: Partial<SaleItem>) =>
     onChange(items.map((item) => (item.key === key ? { ...item, ...patch } : item)));
 
+  const summary = 'flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg border-2 border-gray-200 px-4 py-2 text-sm';
+
   return (
-    <FieldShell id={id} label="Productos" name="items" required wide errors={errors}>
-      <div className="flex items-center gap-2">
-        <div className="flex min-h-11 flex-1 items-center gap-2 rounded-lg border-2 border-gray-200 px-4 py-2 text-sm">
-          <CartIcon className="size-4 shrink-0 text-gray-400" />
-          <span className={items.length > 0 ? 'text-gray-900' : 'text-gray-400'}>
-            {items.length > 0 ? `${items.length} producto(s)` : 'Selecciona productos'}
-          </span>
+    <>
+      <FieldShell id={id} label="Productos" name="items" required errors={errors}>
+        <div className="flex items-center gap-2">
+          <div className={summary}>
+            <CartIcon className="size-4 shrink-0 text-gray-400" />
+            <span className={`truncate ${items.length > 0 ? 'text-gray-900' : 'text-gray-400'}`}>
+              {items.length > 0 ? `${items.length} producto(s)` : 'Selecciona productos'}
+            </span>
+          </div>
+          <button
+            id={id}
+            type="button"
+            aria-label="Seleccionar productos"
+            onClick={() => setPicking(true)}
+            className="shrink-0 cursor-pointer rounded-lg bg-pink-100 px-4 py-2.5 text-sm font-semibold text-pink-700 hover:bg-pink-200"
+          >
+            Buscar
+          </button>
         </div>
-        <button
-          id={id}
-          type="button"
-          aria-label="Seleccionar productos"
-          onClick={() => setPicking(true)}
-          className="cursor-pointer rounded-lg bg-pink-100 px-4 py-2.5 text-sm font-semibold text-pink-700 hover:bg-pink-200"
-        >
-          Buscar
-        </button>
-      </div>
+      </FieldShell>
       {items.length > 0 && (
-        <div className="mt-2 overflow-x-auto rounded-lg border border-gray-200">
-          <table className="w-full text-sm">
-            <thead className="bg-gray-50 text-left text-xs text-gray-500 uppercase">
-              <tr>
-                <th className="px-3 py-2">Producto</th>
-                <th className="px-3 py-2">Cantidad</th>
-                <th className="px-3 py-2">Estado</th>
-                <th className="px-3 py-2">Precio</th>
-                <th className="px-3 py-2">Subtotal</th>
-                <th className="px-3 py-2">
-                  <span className="sr-only">Quitar</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {items.map((item) => (
-                <tr key={item.key}>
-                  <td className="px-3 py-2">
-                    <Truncated text={item.name} width="max-w-40" />
-                  </td>
-                  <td className="px-3 py-2">
-                    <input
-                      type="number"
-                      aria-label={`Cantidad de ${item.name}`}
-                      min={1}
-                      step={1}
-                      value={item.quantity}
-                      onChange={(event) => change(item.key, { quantity: Math.trunc(Number(event.target.value) || 0) })}
-                      className="w-20 rounded-md border border-gray-300 px-2 py-1"
-                    />
-                  </td>
-                  <td className="px-3 py-2">
-                    {combined ? (
-                      <select
-                        aria-label={`Estado de ${item.name}`}
-                        value={item.state}
-                        onChange={(event) => change(item.key, { state: event.target.value as DetailState })}
-                        className="cursor-pointer rounded-md border border-gray-300 px-2 py-1 text-xs"
-                      >
-                        {states.map((state) => (
-                          <option key={state.code} value={state.code}>
-                            {state.label}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <StateBadge code={saleState} label={labelOf(states, saleState)} colors={SALE_STATE_COLORS} />
-                    )}
-                  </td>
-                  <td className="px-3 py-2">
-                    <Price list={item.listPriceMinor} unit={item.unitPriceMinor} />
-                  </td>
-                  <td className="px-3 py-2 tabular-nums">{COP(item.unitPriceMinor * item.quantity)}</td>
-                  <td className="px-3 py-2 text-right">
-                    <button
-                      type="button"
-                      aria-label={`Quitar ${item.name}`}
-                      onClick={() => onChange(items.filter((other) => other.key !== item.key))}
-                      className="cursor-pointer text-lg text-red-500 hover:text-red-700"
-                    >
-                      &times;
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="-mt-2 overflow-hidden rounded-lg border border-gray-200 md:col-span-2">
+          <button
+            type="button"
+            aria-expanded={expanded}
+            aria-controls={listId}
+            onClick={() => setExpanded((value) => !value)}
+            className="flex w-full cursor-pointer items-center justify-between gap-2 bg-gray-50 px-3 py-2 text-left text-sm font-medium text-gray-700 hover:bg-gray-100"
+          >
+            <span>Lista de productos ({items.length})</span>
+            <span className="flex items-center gap-1 text-xs text-gray-500">
+              {expanded ? 'Ocultar' : 'Mostrar'}
+              <ChevronDownIcon className={`size-4 transition-transform ${expanded ? 'rotate-180' : ''}`} />
+            </span>
+          </button>
+          {expanded && (
+            <div id={listId} className="overflow-x-auto border-t border-gray-200">
+              <table className="w-full text-sm">
+                <thead className="bg-gray-50 text-left text-xs text-gray-500 uppercase">
+                  <tr>
+                    <th className="px-3 py-2">Producto</th>
+                    <th className="px-3 py-2">Cantidad</th>
+                    <th className="px-3 py-2 text-center">Estado</th>
+                    <th className="px-3 py-2">Precio</th>
+                    <th className="px-3 py-2">Subtotal</th>
+                    <th className="px-3 py-2">
+                      <span className="sr-only">Quitar</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {items.map((item) => (
+                    <tr key={item.key}>
+                      <td className="px-3 py-2">
+                        <Truncated text={item.name} width="max-w-40" />
+                      </td>
+                      <td className="px-3 py-2">
+                        <input
+                          type="number"
+                          aria-label={`Cantidad de ${item.name}`}
+                          min={1}
+                          step={1}
+                          value={item.quantity}
+                          onChange={(event) => change(item.key, { quantity: Math.trunc(Number(event.target.value) || 0) })}
+                          className="w-20 rounded-md border border-gray-300 px-2 py-1"
+                        />
+                      </td>
+                      <td className="px-3 py-2 text-center">
+                        {combined ? (
+                          <select
+                            aria-label={`Estado de ${item.name}`}
+                            value={item.state}
+                            onChange={(event) => change(item.key, { state: event.target.value as DetailState })}
+                            className="cursor-pointer rounded-md border border-gray-300 px-2 py-1 text-xs"
+                          >
+                            {states.map((state) => (
+                              <option key={state.code} value={state.code}>
+                                {state.label}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <StateBadge code={saleState} label={labelOf(states, saleState)} colors={SALE_STATE_COLORS} />
+                        )}
+                      </td>
+                      <td className="px-3 py-2">
+                        <Price list={item.listPriceMinor} unit={item.unitPriceMinor} />
+                      </td>
+                      <td className="px-3 py-2 tabular-nums">{COP(item.unitPriceMinor * item.quantity)}</td>
+                      <td className="px-3 py-2 text-right">
+                        <button
+                          type="button"
+                          aria-label={`Quitar ${item.name}`}
+                          onClick={() => onChange(items.filter((other) => other.key !== item.key))}
+                          className="cursor-pointer text-lg leading-none text-gray-500 hover:text-gray-700"
+                        >
+                          &times;
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
       <RecordPicker
@@ -208,6 +236,6 @@ export function SaleItemsField({ items, onChange, saleState, states, errors }: S
         confirmLabel={(count) => `Confirmar (${count})`}
         onConfirm={confirm}
       />
-    </FieldShell>
+    </>
   );
 }

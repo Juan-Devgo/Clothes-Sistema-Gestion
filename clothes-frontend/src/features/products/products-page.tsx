@@ -28,20 +28,21 @@ const columns: ColumnDef<Product, any>[] = [
     id: 'category',
     header: 'Categoría',
     enableSorting: false,
-    meta: { hideBelow: 'md' },
-    cell: ({ row }) => <CategoryBadge category={row.original.category} fallback="Sin categoría" />,
+    meta: { className: 'text-center', hideBelow: 'md' },
+    cell: ({ row }) => <CategoryBadge category={row.original.category} />,
   },
   {
     id: 'subcategory',
     header: 'Subcategoría',
     enableSorting: false,
-    meta: { hideBelow: 'lg' },
+    meta: { className: 'text-center', hideBelow: 'lg' },
     cell: ({ row }) => <CategoryBadge category={row.original.subcategory} parent={row.original.categoryCode} />,
   },
   {
     id: 'state',
     accessorKey: 'state',
     header: 'Estado',
+    meta: { className: 'text-center' },
     cell: ({ row }) => <StateBadge code={row.original.state} label={PRODUCT_STATES[row.original.state]} colors={STOCK_STATE_COLORS} />,
   },
 ];
@@ -121,6 +122,7 @@ export function ProductsPage() {
         deletedMessage="¡Producto eliminado exitosamente!"
         deleteWarning={(row) => (row.promosCount > 0 ? `Se quitará de sus ${row.promosCount} promociones.` : undefined)}
         rowActions={rowActions}
+        onRowClick={setDetails}
         highlightedRowIds={highlighted}
         modalSize="lg"
         bulk={{

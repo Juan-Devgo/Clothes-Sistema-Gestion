@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react';
 import {
   flexRender,
   getCoreRowModel,
@@ -6,6 +6,7 @@ import {
   getSortedRowModel,
   useReactTable,
   type ColumnDef,
+  type Row,
   type RowData,
   type RowSelectionState,
   type SortingState,
@@ -75,6 +76,10 @@ interface DataTableProps<T> {
   actions?: ReactNode;
   /** Filas recién creadas o editadas: se resaltan con una animación */
   highlightedRowIds?: readonly string[];
+  /** Clic en cualquier parte de la fila; con `selectable` y sin esto, la marca o desmarca */
+  onRowClick?: (row: T) => void;
+  /** Filas marcadas por fuera de la tabla (p. ej. el selector de registros) */
+  isRowSelected?: (row: T) => boolean;
 }
 
 function searchableText(value: unknown): string {
@@ -137,7 +142,88 @@ function selectionColumn<T>(): ColumnDef<T> {
   };
 }
 
+// Los controles de la fila (checkbox, radio, botones, enlaces) hacen lo suyo
+const CONTROLS = 'a, button, input, select, textarea, label, [role="button"]';
+
+/**
+ * Clic que sí es de la fila: no de un control dentro de ella, ni de un portal
+ * (modal abierto desde la fila, que burbujea por el árbol de React), ni el
+ * final de arrastrar para seleccionar texto.
+ */
+function isRowClick(event: MouseEvent<HTMLTableRowElement>): boolean {
+  const target = event.target as Element;
+  if (!event.currentTarget.contains(target) || target.closest(CONTROLS)) return false;
+  return !window.getSelection()?.toString();
+}
+
 const ARIA_SORT = { asc: 'ascending', desc: 'descending' } as const;
+
+/** Clases de una columna (responsive y extra), iguales en encabezado y celdas */
+function columnClass(meta?: { hideBelow?: Breakpoint; className?: string }): string {
+  return `${meta?.hideBelow ? HIDE_BELOW[meta.hideBelow] : ''} ${meta?.className ?? ''}`;
+}
+
+/** Qué hace el clic en una fila: `onRowClick`, o marcarla si la tabla es seleccionable */
+function rowClickAction<T>(onRowClick: ((row: T) => void) | undefined, selectable: boolean): ((row: Row<T>) => void) | undefined {
+  if (onRowClick) return (row) => onRowClick(row.original);
+  if (selectable) return (row) => row.toggleSelected();
+  return undefined;
+}
+
+interface BodyRowsProps<T> {
+  rows: Row<T>[];
+  columnCount: number;
+  isLoading: boolean;
+  isEmpty: boolean;
+  emptyMessage: string;
+  selectable: boolean;
+  isRowSelected?: (row: T) => boolean;
+  clickRow?: (row: Row<T>) => void;
+  highlighted: ReadonlySet<string>;
+}
+
+/** Cuerpo de la tabla: esqueleto en la primera carga, mensaje si no hay filas, o las filas */
+function BodyRows<T>({ rows, columnCount, isLoading, isEmpty, emptyMessage, selectable, isRowSelected, clickRow, highlighted }: BodyRowsProps<T>) {
+  if (isLoading && isEmpty) {
+    return (
+      <tr>
+        <td colSpan={columnCount} className="p-0">
+          <TableSkeleton />
+        </td>
+      </tr>
+    );
+  }
+  if (rows.length === 0) {
+    return (
+      <tr>
+        <td colSpan={columnCount} className="py-8 text-center text-gray-500">
+          {emptyMessage}
+        </td>
+      </tr>
+    );
+  }
+  return rows.map((row) => (
+    <tr
+      key={row.id}
+      aria-selected={selectable ? row.getIsSelected() : isRowSelected?.(row.original)}
+      onClick={
+        clickRow &&
+        ((event) => {
+          if (isRowClick(event)) clickRow(row);
+        })
+      }
+      className={`border-b border-gray-100 transition-colors odd:bg-white even:bg-gray-100 hover:bg-pink-50 aria-selected:bg-pink-100 ${
+        clickRow ? 'cursor-pointer' : ''
+      } ${highlighted.has(row.id) ? 'row-highlight-animation' : ''}`}
+    >
+      {row.getVisibleCells().map((cell) => (
+        <td key={cell.id} className={`px-4 py-3.5 whitespace-nowrap text-gray-700 ${columnClass(cell.column.columnDef.meta)}`}>
+          {flexRender(cell.column.columnDef.cell, cell.getContext())}
+        </td>
+      ))}
+    </tr>
+  ));
+}
 
 export function DataTable<T>({
   columns,
@@ -153,6 +239,8 @@ export function DataTable<T>({
   bulkActions,
   actions,
   highlightedRowIds = [],
+  onRowClick,
+  isRowSelected,
 }: DataTableProps<T>) {
   const [localState, setLocalState] = useState<TableSearch>(DEFAULT_TABLE_SEARCH);
   const state = server?.state ?? localState;
@@ -226,6 +314,7 @@ export function DataTable<T>({
   const highlighted = new Set(highlightedRowIds);
   const visibleRows = table.getRowModel().rows;
   const columnCount = table.getVisibleLeafColumns().length;
+  const clickRow = rowClickAction(onRowClick, selectable);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -260,7 +349,6 @@ export function DataTable<T>({
               {table.getHeaderGroups().map((group) => (
                 <tr key={group.id}>
                   {group.headers.map((header) => {
-                    const { meta } = header.column.columnDef;
                     const sorted = header.column.getIsSorted();
                     const content = header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext());
                     return (
@@ -268,7 +356,7 @@ export function DataTable<T>({
                         key={header.id}
                         scope="col"
                         aria-sort={sorted ? ARIA_SORT[sorted] : undefined}
-                        className={`px-4 py-3 text-sm font-semibold whitespace-nowrap text-gray-800 md:text-base ${meta?.hideBelow ? HIDE_BELOW[meta.hideBelow] : ''} ${meta?.className ?? ''}`}
+                        className={`px-4 py-3 text-sm font-semibold whitespace-nowrap text-gray-800 md:text-base ${columnClass(header.column.columnDef.meta)}`}
                       >
                         {header.column.getCanSort() ? (
                           <button
@@ -289,41 +377,17 @@ export function DataTable<T>({
               ))}
             </thead>
             <tbody className={`transition-opacity ${isFetching && !isLoading ? 'opacity-60' : ''}`}>
-              {isLoading && data.length === 0 ? (
-                <tr>
-                  <td colSpan={columnCount} className="p-0">
-                    <TableSkeleton />
-                  </td>
-                </tr>
-              ) : visibleRows.length === 0 ? (
-                <tr>
-                  <td colSpan={columnCount} className="py-8 text-center text-gray-500">
-                    {emptyMessage}
-                  </td>
-                </tr>
-              ) : (
-                visibleRows.map((row) => (
-                  <tr
-                    key={row.id}
-                    aria-selected={selectable ? row.getIsSelected() : undefined}
-                    className={`border-b border-gray-100 transition-colors odd:bg-white even:bg-gray-100 hover:bg-pink-50 aria-selected:bg-pink-100 ${
-                      highlighted.has(row.id) ? 'row-highlight-animation' : ''
-                    }`}
-                  >
-                    {row.getVisibleCells().map((cell) => {
-                      const { meta } = cell.column.columnDef;
-                      return (
-                        <td
-                          key={cell.id}
-                          className={`px-4 py-3.5 whitespace-nowrap text-gray-700 ${meta?.hideBelow ? HIDE_BELOW[meta.hideBelow] : ''} ${meta?.className ?? ''}`}
-                        >
-                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))
-              )}
+              <BodyRows
+                rows={visibleRows}
+                columnCount={columnCount}
+                isLoading={isLoading}
+                isEmpty={data.length === 0}
+                emptyMessage={emptyMessage}
+                selectable={selectable}
+                isRowSelected={isRowSelected}
+                clickRow={clickRow}
+                highlighted={highlighted}
+              />
             </tbody>
           </table>
         </div>

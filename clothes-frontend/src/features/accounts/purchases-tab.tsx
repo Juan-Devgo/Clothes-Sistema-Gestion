@@ -9,6 +9,7 @@ import { TableActionButton } from '@/components/table/table-action-button';
 import { Modal } from '@/components/ui/modal';
 import { fullName, type Customer } from '@/features/customers/api';
 import { labelOf, paymentMethodsQuery, SALE_STATE_COLORS, saleStatesQuery, type Sale } from '@/features/sales/api';
+import { MethodBadge } from '@/features/sales/method-badge';
 import { SaleDetailsModal } from '@/features/sales/sale-details';
 import { SaleForm } from '@/features/sales/sale-form';
 import { formatDate, formatMoney } from '@/lib/format';
@@ -31,11 +32,18 @@ export function PurchasesTab({ customer, account }: { customer: Customer; accoun
     return [
       { id: 'createdAt', accessorKey: 'createdAt', header: 'Fecha', cell: ({ row }) => formatDate(row.original.createdAt) },
       { id: 'totalMinor', accessorKey: 'totalMinor', header: 'Monto Total', cell: ({ row }) => <span className="tabular-nums">{COP(row.original.totalMinor)}</span> },
-      { id: 'method', accessorKey: 'method', header: 'Método', meta: { hideBelow: 'md' }, cell: ({ row }) => labelOf(methods.data, row.original.method) },
+      {
+        id: 'method',
+        accessorKey: 'method',
+        header: 'Método',
+        meta: { className: 'text-center', hideBelow: 'md' },
+        cell: ({ row }) => <MethodBadge methods={methods.data} code={row.original.method} />,
+      },
       {
         id: 'state',
         accessorKey: 'state',
         header: 'Estado',
+        meta: { className: 'text-center' },
         cell: ({ row }) => <StateBadge code={row.original.state} label={labelOf(states.data, row.original.state)} colors={SALE_STATE_COLORS} />,
       },
       {

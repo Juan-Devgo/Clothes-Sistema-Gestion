@@ -1,3 +1,5 @@
+import { Dash, NEUTRAL_BADGE } from '@/components/table/cells';
+
 /** Colores de categoría de la app anterior; la subcategoría usa los de su categoría */
 const CATEGORY_COLORS: Record<string, string> = {
   BAGS: 'bg-lime-100 text-lime-700',
@@ -14,12 +16,11 @@ interface CategoryBadgeProps {
   category: { code: string; label: string } | null;
   /** Categoría padre, para una subcategoría */
   parent?: string | null;
-  fallback?: string;
 }
 
-export function CategoryBadge({ category, parent, fallback = '-' }: CategoryBadgeProps) {
-  if (!category) return <span className="text-gray-400">{fallback}</span>;
-  const colors = CATEGORY_COLORS[parent ?? category.code] ?? 'bg-gray-100 text-gray-600';
+export function CategoryBadge({ category, parent }: CategoryBadgeProps) {
+  if (!category) return <Dash />;
+  const colors = CATEGORY_COLORS[parent ?? category.code] ?? NEUTRAL_BADGE;
   return (
     <span title={category.label} className={`rounded-full px-3 py-1 text-xs font-medium whitespace-nowrap ${colors}`}>
       {category.label}

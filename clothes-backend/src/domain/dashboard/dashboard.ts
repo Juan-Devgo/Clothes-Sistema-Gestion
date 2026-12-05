@@ -34,6 +34,9 @@ export type DashboardRange = (typeof DASHBOARD_RANGES)[number];
 export const DEFAULT_RANGE: DashboardRange = 'month';
 export const DEFAULT_STOCK_LOW_THRESHOLD = 5;
 
+/** Etiqueta de las ventas sin método (solo fiado o separado) */
+export const NO_METHOD_LABEL = 'Sin método';
+
 const THRESHOLD_MESSAGE = 'El umbral de stock debe ser un entero mayor o igual a 0.';
 
 const paramsSchema = z.object({
@@ -220,7 +223,7 @@ export interface DashboardFigures {
     /** Solo las cubetas con ventas */
     trend: { bucket: string; revenueMinor: Minor; count: number }[];
     topProducts: TopProduct[];
-    byMethod: { code: PaymentMethod; revenueMinor: Minor }[];
+    byMethod: { code: PaymentMethod | null; revenueMinor: Minor }[];
     byState: CodeCount<SaleState>[];
   };
   customers: {
@@ -297,7 +300,8 @@ export interface DashboardData {
   sales: {
     trend: { bucket: string; revenueMinor: Minor; count: number }[];
     topProducts: TopProduct[];
-    byMethod: { code: PaymentMethod; label: string; revenueMinor: Minor }[];
+    /** `code` `null`: ventas sin método (solo fiado o separado) */
+    byMethod: { code: PaymentMethod | null; label: string; revenueMinor: Minor }[];
     byState: Labeled<SaleState>[];
     todayRevenueMinor: Minor;
     weekRevenueMinor: Minor;
@@ -408,7 +412,7 @@ export function buildDashboard(
       topProducts: sales.topProducts,
       byMethod: sales.byMethod.map(({ code, revenueMinor }) => ({
         code,
-        label: PAYMENT_METHODS.entries[code].label,
+        label: code ? PAYMENT_METHODS.entries[code].label : NO_METHOD_LABEL,
         revenueMinor,
       })),
       byState: labeled(sales.byState, SALE_STATES),
