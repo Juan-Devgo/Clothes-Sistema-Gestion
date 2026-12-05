@@ -2,7 +2,6 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import toast from 'react-hot-toast';
-import { NEUTRAL_BADGE } from '@/components/table/cells';
 import { PAYMENT_METHOD_COLORS } from '@/features/sales/api';
 import { formatMoney } from '@/lib/format';
 import { dataResponse, fakeApi, noContent, page, signedIn } from '../support/fake-api';
@@ -155,11 +154,13 @@ describe('ventas', () => {
     expect(within(await rowOf('Ana Pérez')).getByText('Pagado')).toBeDefined();
   });
 
-  test('una venta sin método lo dice en la lista', async () => {
+  test('una venta sin método muestra un guion en la lista', async () => {
     api = fakeApi({ ...base, 'GET /sales': () => page([{ ...OWED, method: null }]) });
     renderApp('/control-panel/sales');
 
-    expect(within(await rowOf('Luis Gómez')).getByText('Sin método').className).toContain(NEUTRAL_BADGE);
+    const row = await rowOf('Luis Gómez');
+    expect(within(row).getByText('-')).toBeDefined();
+    expect(within(row).queryByText('Sin método')).toBeNull();
   });
 
   test('crea una venta fiada con ajuste y pago inicial', async () => {

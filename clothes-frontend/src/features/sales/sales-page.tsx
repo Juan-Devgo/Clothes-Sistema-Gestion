@@ -13,8 +13,6 @@ import { formatDate, formatMoney } from '@/lib/format';
 import { PageHeader } from '@/pages/status-pages';
 import {
   labelOf,
-  methodLabel,
-  PAYMENT_METHOD_COLORS,
   paymentMethodsQuery,
   SALE_STATE_COLORS,
   saleName,
@@ -23,6 +21,7 @@ import {
   salesExcel,
   type Sale,
 } from './api';
+import { MethodBadge } from './method-badge';
 import { SaleDetailsModal } from './sale-details';
 import { SaleForm } from './sale-form';
 
@@ -51,13 +50,7 @@ function salesColumns(methods?: readonly CatalogEntry[], states?: readonly Catal
       accessorKey: 'method',
       header: 'Método',
       meta: { className: 'text-center', hideBelow: 'md' },
-      cell: ({ row }) => (
-        <StateBadge
-          code={row.original.method ?? ''}
-          label={methodLabel(methods, row.original.method)}
-          colors={PAYMENT_METHOD_COLORS}
-        />
-      ),
+      cell: ({ row }) => <MethodBadge methods={methods} code={row.original.method} />,
     },
     {
       id: 'state',

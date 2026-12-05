@@ -8,7 +8,7 @@ import { Modal } from '@/components/ui/modal';
 import { fullName } from '@/features/customers/api';
 import { errorMessage } from '@/lib/query-client';
 import { formatDate, formatMoney } from '@/lib/format';
-import { labelOf, methodLabel, paymentMethodsQuery, SALE_STATE_COLORS, saleStatesQuery, saleViewQuery, salesApi, type Sale, type SaleView } from './api';
+import { labelOf, paymentMethodsQuery, SALE_STATE_COLORS, saleStatesQuery, saleViewQuery, salesApi, type Sale, type SaleView } from './api';
 
 const COP = (minor: number) => formatMoney(minor, 'COP');
 
@@ -96,7 +96,8 @@ function Details({ sale }: { sale: SaleView }) {
         <div className="min-w-0">
           <h3 className="truncate text-lg font-semibold text-gray-900">{fullName(sale.customer)}</h3>
           <p className="text-sm text-gray-500">
-            {formatDate(sale.createdAt)} · {methodLabel(methods.data, sale.method)}
+            {formatDate(sale.createdAt)}
+            {sale.method && ` · ${labelOf(methods.data, sale.method)}`}
           </p>
         </div>
         <StateBadge code={sale.state} label={labelOf(states.data, sale.state)} colors={SALE_STATE_COLORS} />

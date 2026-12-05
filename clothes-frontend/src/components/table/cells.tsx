@@ -5,6 +5,11 @@ export function orDash(value: string | null | undefined): string {
   return value?.trim() ? value : '-';
 }
 
+/** Valor de catálogo ausente (sin método, sin subcategoría...): un guion tenue */
+export function Dash() {
+  return <span className="text-gray-400">-</span>;
+}
+
 /** Texto largo recortado con el completo en el `title` */
 export function Truncated({ text, width = 'max-w-56' }: { text: string; width?: string }) {
   return (

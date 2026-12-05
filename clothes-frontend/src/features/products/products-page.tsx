@@ -29,7 +29,7 @@ const columns: ColumnDef<Product, any>[] = [
     header: 'Categoría',
     enableSorting: false,
     meta: { hideBelow: 'md' },
-    cell: ({ row }) => <CategoryBadge category={row.original.category} fallback="Sin categoría" />,
+    cell: ({ row }) => <CategoryBadge category={row.original.category} />,
   },
   {
     id: 'subcategory',

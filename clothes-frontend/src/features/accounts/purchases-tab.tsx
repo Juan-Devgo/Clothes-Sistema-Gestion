@@ -8,7 +8,8 @@ import { DataTable } from '@/components/table/data-table';
 import { TableActionButton } from '@/components/table/table-action-button';
 import { Modal } from '@/components/ui/modal';
 import { fullName, type Customer } from '@/features/customers/api';
-import { labelOf, methodLabel, PAYMENT_METHOD_COLORS, paymentMethodsQuery, SALE_STATE_COLORS, saleStatesQuery, type Sale } from '@/features/sales/api';
+import { labelOf, paymentMethodsQuery, SALE_STATE_COLORS, saleStatesQuery, type Sale } from '@/features/sales/api';
+import { MethodBadge } from '@/features/sales/method-badge';
 import { SaleDetailsModal } from '@/features/sales/sale-details';
 import { SaleForm } from '@/features/sales/sale-form';
 import { formatDate, formatMoney } from '@/lib/format';
@@ -36,9 +37,7 @@ export function PurchasesTab({ customer, account }: { customer: Customer; accoun
         accessorKey: 'method',
         header: 'Método',
         meta: { hideBelow: 'md' },
-        cell: ({ row }) => (
-          <StateBadge code={row.original.method ?? ''} label={methodLabel(methods.data, row.original.method)} colors={PAYMENT_METHOD_COLORS} />
-        ),
+        cell: ({ row }) => <MethodBadge methods={methods.data} code={row.original.method} />,
       },
       {
         id: 'state',

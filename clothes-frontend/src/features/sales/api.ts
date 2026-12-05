@@ -35,7 +35,8 @@ export const isOwed = (state: string) => state === 'CREDIT' || state === 'SEPARA
 /** El método solo hace falta si algo se pagó de contado (la misma regla del backend) */
 export const needsMethod = (states: readonly string[]) => states.includes('PAID');
 
-export const NO_METHOD = 'Sin método';
+/** Venta sin método, como cualquier valor de catálogo ausente */
+export const NO_METHOD = '-';
 
 export interface Sale {
   id: string;

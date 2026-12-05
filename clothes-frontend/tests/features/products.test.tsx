@@ -195,6 +195,17 @@ describe('productos', () => {
     expect(within(dialogNamed('Eliminación Producto')).getByRole('note').textContent).toBe('Se quitará de sus 2 promociones.');
   });
 
+  test('sin subcategoría muestra un guion en los detalles', async () => {
+    api = fakeApi({ ...base, 'GET /products': () => page([{ ...BOTAS, subcategoryCode: null, subcategory: null }]) });
+    const user = userEvent.setup();
+    renderApp('/control-panel/products');
+
+    await user.click(await screen.findByRole('button', { name: 'Ver detalles de Botas' }));
+    const details = dialogNamed('Detalles del Producto');
+    expect(within(details).getByText('-')).toBeDefined();
+    expect(within(details).queryByText(/^Sin subcategoría/)).toBeNull();
+  });
+
   test('Excel: categoría por nombre, precio en pesos y columnas de la plantilla vieja', () => {
     const spec = productsExcel(CATEGORIES, SUBCATEGORIES);
     expect(spec.columns.map((column) => column.header)).toEqual([
