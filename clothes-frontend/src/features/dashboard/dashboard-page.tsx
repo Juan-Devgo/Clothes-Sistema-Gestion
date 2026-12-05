@@ -141,7 +141,22 @@ function ThresholdInput({ value, disabled, onCommit }: { value: number; disabled
   );
 }
 
-function Controls({ currencies, isFetching }: { currencies: readonly string[]; isFetching: boolean }) {
+function CalculateButton({ isFetching, onClick, large = false, className = '' }: { isFetching: boolean; onClick: () => void; large?: boolean; className?: string }) {
+  const size = large ? 'px-6 py-3 text-base' : 'px-4 py-2 text-sm';
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={isFetching}
+      className={`${className} ${size} cursor-pointer rounded-2xl bg-[#F7D2E0] font-semibold text-gray-800 hover:bg-[#F3B3CB] disabled:cursor-wait disabled:opacity-60`}
+    >
+      {isFetching ? 'Calculando...' : 'Calcular indicadores'}
+    </button>
+  );
+}
+
+/** Sin `onCalculate` no hay botón en la barra: el panel vacío lo muestra en el centro */
+function Controls({ currencies, isFetching, onCalculate }: { currencies: readonly string[]; isFetching: boolean; onCalculate?: () => void }) {
   const search = route.useSearch();
   const navigate = route.useNavigate();
   const rangeId = useId();
@@ -176,7 +191,7 @@ function Controls({ currencies, isFetching }: { currencies: readonly string[]; i
         </select>
       </div>
       <ThresholdInput value={search.stockLow} disabled={false} onCommit={(stockLow) => update({ stockLow })} />
-      {isFetching && <span className="ml-auto self-center text-xs text-gray-400">Actualizando...</span>}
+      {onCalculate && <CalculateButton isFetching={isFetching} onClick={onCalculate} className="ml-auto" />}
     </div>
   );
 }
@@ -455,29 +470,52 @@ function Sections({ data }: { data: DashboardData }) {
 export function DashboardPage() {
   const search = route.useSearch();
   const dashboard = useQuery(dashboardQuery(search));
+  const calculate = () => void dashboard.refetch();
 
   let body: ReactNode;
-  if (dashboard.data) body = <Sections data={dashboard.data} />;
+  if (dashboard.data)
+    body = (
+      <>
+        {/* Cifras de otros filtros: siguen en pantalla hasta que se vuelva a calcular */}
+        {dashboard.isPlaceholderData && !dashboard.isFetching && (
+          <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+            {`Estas cifras son de ${DASHBOARD_RANGES[dashboard.data.params.range].toLowerCase()} con umbral ${dashboard.data.params.stockLowThreshold}. `}
+            Pulsa «Calcular indicadores» para ver los filtros elegidos.
+          </p>
+        )}
+        <Sections data={dashboard.data} />
+      </>
+    );
   else if (dashboard.isError)
     body = (
       <div className="flex flex-col items-center gap-3 py-12 text-center">
         <p className="text-gray-700">{errorMessage(dashboard.error)}</p>
         <button
           type="button"
-          onClick={() => void dashboard.refetch()}
+          onClick={calculate}
           className="cursor-pointer rounded-2xl bg-[#F7D2E0] px-4 py-1 font-semibold hover:bg-[#F3B3CB]"
         >
           Reintentar
         </button>
       </div>
     );
-  else body = <Spinner message="Cargando indicadores..." />;
+  else if (dashboard.isFetching) body = <Spinner message="Calculando indicadores..." />;
+  else
+    body = (
+      <div className="flex justify-center py-12">
+        <CalculateButton isFetching={false} onClick={calculate} large />
+      </div>
+    );
 
   return (
     <section className="-mr-1 min-h-0 flex-1 overflow-y-auto pr-1">
       <div className="flex flex-col gap-4 pb-6 sm:gap-5">
         <PageHeader title="Panel de Control" subtitle="Este es el resumen de tu negocio." />
-        <Controls currencies={dashboard.data?.availableCurrencies ?? [search.currency]} isFetching={dashboard.isFetching && !dashboard.isPending} />
+        <Controls
+          currencies={dashboard.data?.availableCurrencies ?? [search.currency]}
+          isFetching={dashboard.isFetching}
+          onCalculate={dashboard.data ? calculate : undefined}
+        />
         <SectionNav />
         {body}
       </div>
