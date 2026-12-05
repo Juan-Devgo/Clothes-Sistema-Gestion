@@ -60,13 +60,13 @@ export function PhotoField({ currentUrl, alt, value, onChange, errors }: PhotoFi
   return (
     <div className="flex flex-col md:col-span-2">
       <span className="mb-1.5 text-sm font-medium text-gray-600">Foto del producto</span>
-      <div className="flex flex-col items-center gap-3 sm:flex-row">
+      <div className="flex flex-col items-center gap-3">
         <div className="flex size-28 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-gray-200 bg-gray-50 text-gray-300">
           {preview && <img src={preview} alt="Vista previa" className="size-full object-cover" />}
           {showsCurrent && <img src={currentUrl} alt={alt} className="size-full object-cover" />}
           {!preview && !showsCurrent && <ImageIcon className="size-10" />}
         </div>
-        <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
+        <div className="flex flex-wrap items-center justify-center gap-2">
           <input ref={input} type="file" accept="image/*" aria-label="Foto del producto" className="hidden" onChange={handleFile} />
           <button type="button" className={button} onClick={() => input.current?.click()}>
             <ImageIcon className="size-4" />
@@ -86,7 +86,7 @@ export function PhotoField({ currentUrl, alt, value, onChange, errors }: PhotoFi
               Quitar foto
             </button>
           )}
-          <p className="w-full text-xs text-gray-400">JPG, PNG o WebP. Máximo {MAX_PHOTO_MEGABYTES}MB.</p>
+          <p className="w-full text-center text-xs text-gray-400">JPG, PNG o WebP. Máximo {MAX_PHOTO_MEGABYTES}MB.</p>
         </div>
       </div>
       {error && <FormError errors={[error]} />}
