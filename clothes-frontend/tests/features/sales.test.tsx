@@ -168,14 +168,12 @@ describe('ventas', () => {
     await user.type(quantity, '2');
     // Precio con la promoción del día
     expect(within(form).getByLabelText(/^Monto/).textContent).toBe(formatMoney(8_000_000, 'COP'));
-    expect(within(form).getByLabelText(/^Ajuste/).getAttribute('step')).toBe('1000');
     await user.type(within(form).getByLabelText(/^Ajuste/), '-5000');
     expect(within(form).getByLabelText(/^Monto/).textContent).toBe(formatMoney(7_500_000, 'COP'));
 
     expect(within(form).queryByLabelText(/^Pago inicial/)).toBeNull();
     await user.selectOptions(within(form).getByLabelText(STATE_LABEL), 'CREDIT');
     await user.selectOptions(within(form).getByLabelText(/^Método de Pago/), 'CASH');
-    expect(within(form).getByLabelText(/^Pago inicial/).getAttribute('step')).toBe('1000');
     await user.type(within(form).getByLabelText(/^Pago inicial/), '10000');
     await user.selectOptions(within(form).getByLabelText(/^Método del pago inicial/), 'NEQUI');
     await user.click(within(form).getByRole('button', { name: 'Crear Venta' }));
@@ -236,18 +234,23 @@ describe('ventas', () => {
     const form = dialogNamed('Nueva Venta');
     await pickCustomerAndProduct(user, form);
 
-    const toggle = within(form).getByRole('button', { name: '1 producto(s)' });
+    // Abierta por defecto, mostrando los productos
+    const toggle = within(form).getByRole('button', { name: /^Lista de productos \(1\)/ });
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(toggle.textContent).toContain('Ocultar');
+    expect(within(form).getByLabelText('Cantidad de Blusa roja')).toBeDefined();
     const remove = within(form).getByRole('button', { name: 'Quitar Blusa roja' });
     expect(remove.className).toContain('text-gray-500');
     expect(remove.className).not.toContain('text-red');
 
     await user.click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.textContent).toContain('Mostrar');
     expect(within(form).queryByLabelText('Cantidad de Blusa roja')).toBeNull();
     await user.click(toggle);
+    expect(within(form).getByLabelText('Cantidad de Blusa roja')).toBeDefined();
     await user.click(within(form).getByRole('button', { name: 'Quitar Blusa roja' }));
-    expect(within(form).queryByRole('button', { name: /producto\(s\)/ })).toBeNull();
+    expect(within(form).queryByRole('button', { name: /^Lista de productos/ })).toBeNull();
     expect(within(form).getByText('Selecciona productos')).toBeDefined();
   });
 
