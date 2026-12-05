@@ -14,6 +14,7 @@ import { PageHeader } from '@/pages/status-pages';
 import {
   labelOf,
   methodLabel,
+  PAYMENT_METHOD_COLORS,
   paymentMethodsQuery,
   SALE_STATE_COLORS,
   saleName,
@@ -51,9 +52,11 @@ function salesColumns(methods?: readonly CatalogEntry[], states?: readonly Catal
       header: 'Método',
       meta: { className: 'text-center', hideBelow: 'md' },
       cell: ({ row }) => (
-        <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-700">
-          {methodLabel(methods, row.original.method)}
-        </span>
+        <StateBadge
+          code={row.original.method ?? ''}
+          label={methodLabel(methods, row.original.method)}
+          colors={PAYMENT_METHOD_COLORS}
+        />
       ),
     },
     {

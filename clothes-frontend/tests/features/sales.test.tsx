@@ -2,6 +2,8 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import toast from 'react-hot-toast';
+import { NEUTRAL_BADGE } from '@/components/table/cells';
+import { PAYMENT_METHOD_COLORS } from '@/features/sales/api';
 import { formatMoney } from '@/lib/format';
 import { dataResponse, fakeApi, noContent, page, signedIn } from '../support/fake-api';
 import { renderApp } from '../support/render-app';
@@ -145,7 +147,9 @@ describe('ventas', () => {
 
     const owed = await rowOf('Luis Gómez');
     expect(within(owed).getByText(formatMoney(5_000_000, 'COP'))).toBeDefined();
-    expect(within(owed).getByText('Nequi')).toBeDefined();
+    // Cada método con su color; sin método, gris
+    expect(within(owed).getByText('Nequi').className).toContain(PAYMENT_METHOD_COLORS.NEQUI);
+    expect(within(await rowOf('Ana Pérez')).getByText('Efectivo').className).toContain(PAYMENT_METHOD_COLORS.CASH);
     expect(within(owed).getByText('Crédito')).toBeDefined();
     expect(within(owed).getByText('1 jul 2026')).toBeDefined();
     expect(within(await rowOf('Ana Pérez')).getByText('Pagado')).toBeDefined();
@@ -155,7 +159,7 @@ describe('ventas', () => {
     api = fakeApi({ ...base, 'GET /sales': () => page([{ ...OWED, method: null }]) });
     renderApp('/control-panel/sales');
 
-    expect(within(await rowOf('Luis Gómez')).getByText('Sin método')).toBeDefined();
+    expect(within(await rowOf('Luis Gómez')).getByText('Sin método').className).toContain(NEUTRAL_BADGE);
   });
 
   test('crea una venta fiada con ajuste y pago inicial', async () => {
@@ -172,12 +176,14 @@ describe('ventas', () => {
     await user.type(quantity, '2');
     // Precio con la promoción del día
     expect(within(form).getByLabelText(/^Monto/).textContent).toBe(formatMoney(8_000_000, 'COP'));
+    expect(within(form).getByLabelText(/^Ajuste/).getAttribute('step')).toBe('1000');
     await user.type(within(form).getByLabelText(/^Ajuste/), '-5000');
     expect(within(form).getByLabelText(/^Monto/).textContent).toBe(formatMoney(7_500_000, 'COP'));
 
     expect(within(form).queryByLabelText(/^Pago inicial/)).toBeNull();
     await user.selectOptions(within(form).getByLabelText(STATE_LABEL), 'CREDIT');
     await user.selectOptions(within(form).getByLabelText(/^Método de Pago/), 'CASH');
+    expect(within(form).getByLabelText(/^Pago inicial/).getAttribute('step')).toBe('1000');
     await user.type(within(form).getByLabelText(/^Pago inicial/), '10000');
     await user.selectOptions(within(form).getByLabelText(/^Método del pago inicial/), 'NEQUI');
     await user.click(within(form).getByRole('button', { name: 'Crear Venta' }));

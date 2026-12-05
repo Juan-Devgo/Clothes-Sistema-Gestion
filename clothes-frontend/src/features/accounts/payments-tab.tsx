@@ -5,12 +5,13 @@ import toast from 'react-hot-toast';
 import { InputField, SelectField } from '@/components/form/fields';
 import { ConfirmDelete, RecordForm } from '@/components/form/record-form';
 import { DeleteIcon, DollarIcon, EditIcon } from '@/components/icons';
+import { StateBadge } from '@/components/table/cells';
 import { buttonColumn, RowButton } from '@/components/table/crud-table';
 import { DataTable } from '@/components/table/data-table';
 import { TableActionButton } from '@/components/table/table-action-button';
 import { Modal } from '@/components/ui/modal';
 import { toMajor, toMinor } from '@/features/products/api';
-import { labelOf, paymentMethodsQuery, type Payment } from '@/features/sales/api';
+import { labelOf, PAYMENT_METHOD_COLORS, paymentMethodsQuery, type Payment } from '@/features/sales/api';
 import { useRecordForm } from '@/hooks/use-record-form';
 import { toOptions } from '@/lib/api/catalog';
 import { formValues } from '@/lib/form-data';
@@ -125,7 +126,12 @@ export function PaymentsTab({ account }: { account: Account }) {
     };
     return [
       { id: 'amountMinor', accessorKey: 'amountMinor', header: 'Monto', cell: ({ row }) => <span className="tabular-nums">{COP(row.original.amountMinor)}</span> },
-      { id: 'method', accessorKey: 'method', header: 'Método', cell: ({ row }) => labelOf(methods.data, row.original.method) },
+      {
+        id: 'method',
+        accessorKey: 'method',
+        header: 'Método',
+        cell: ({ row }) => <StateBadge code={row.original.method} label={labelOf(methods.data, row.original.method)} colors={PAYMENT_METHOD_COLORS} />,
+      },
       { id: 'applied', header: 'Aplica a', enableSorting: false, cell: ({ row }) => applied(row.original) },
       { id: 'createdAt', accessorKey: 'createdAt', header: 'Fecha', cell: ({ row }) => formatDate(row.original.createdAt) },
       buttonColumn<Payment>('edit', 'Editar', (row) => (

@@ -20,6 +20,15 @@ export const SALE_STATE_COLORS: Record<string, string> = {
   COMBINED: 'bg-purple-100 text-purple-800',
 };
 
+/** Tono de cada método, cercano al de su marca; sin método (o uno nuevo), gris */
+export const PAYMENT_METHOD_COLORS = {
+  CASH: 'bg-emerald-100 text-emerald-800',
+  ADDI: 'bg-sky-100 text-sky-800',
+  DAVIPLATA: 'bg-rose-100 text-rose-800',
+  NEQUI: 'bg-fuchsia-100 text-fuchsia-800',
+  SISTECREDITO: 'bg-orange-100 text-orange-800',
+} satisfies Record<string, string>;
+
 /** Lo fiado se debe: va a la cuenta del cliente y admite pago inicial */
 export const isOwed = (state: string) => state === 'CREDIT' || state === 'SEPARATE';
 
