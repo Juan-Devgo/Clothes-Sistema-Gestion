@@ -178,7 +178,7 @@ variable "aurora_max_capacity" {
 variable "aurora_seconds_until_auto_pause" {
   description = "Segundos sin conexiones antes de pausar la base (300 a 86400)."
   type        = number
-  default     = 300
+  default     = 3600
 
   validation {
     condition     = var.aurora_seconds_until_auto_pause >= 300 && var.aurora_seconds_until_auto_pause <= 86400
