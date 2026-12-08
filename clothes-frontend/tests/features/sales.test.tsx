@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import toast from 'react-hot-toast';
+import { PAYMENT_METHOD_COLORS } from '@/features/sales/api';
 import { formatMoney } from '@/lib/format';
 import { dataResponse, fakeApi, noContent, page, signedIn } from '../support/fake-api';
 import { renderApp } from '../support/render-app';
@@ -124,13 +125,17 @@ const STATE_LABEL = /^Estado\s*\*$/;
 async function pickCustomerAndProduct(user: ReturnType<typeof userEvent.setup>, form: HTMLElement) {
   await user.click(within(form).getByRole('button', { name: 'Seleccionar cliente' }));
   const customers = dialogNamed('Seleccionar Cliente');
-  await user.click(await within(customers).findByRole('radio', { name: 'Seleccionar Ana Pérez' }));
+  // Clic en la fila, no en el radio
+  await user.click(await within(customers).findByText('Ana'));
+  expect((within(customers).getByRole('radio', { name: 'Seleccionar Ana Pérez' }) as HTMLInputElement).checked).toBe(true);
   await user.click(within(customers).getByRole('button', { name: 'Confirmar' }));
   expect(within(form).getByText('Ana Pérez')).toBeDefined();
 
   await user.click(within(form).getByRole('button', { name: 'Seleccionar productos' }));
   const products = dialogNamed('Seleccionar Productos');
-  await user.click(await within(products).findByRole('checkbox', { name: 'Seleccionar Blusa roja' }));
+  // Clic en la fila, no en el checkbox
+  await user.click(await within(products).findByText('Blusa roja'));
+  expect((within(products).getByRole('checkbox', { name: 'Seleccionar Blusa roja' }) as HTMLInputElement).checked).toBe(true);
   await user.click(within(products).getByRole('button', { name: 'Confirmar (1)' }));
 }
 
@@ -141,10 +146,21 @@ describe('ventas', () => {
 
     const owed = await rowOf('Luis Gómez');
     expect(within(owed).getByText(formatMoney(5_000_000, 'COP'))).toBeDefined();
-    expect(within(owed).getByText('Nequi')).toBeDefined();
+    // Cada método con su color; sin método, gris
+    expect(within(owed).getByText('Nequi').className).toContain(PAYMENT_METHOD_COLORS.NEQUI);
+    expect(within(await rowOf('Ana Pérez')).getByText('Efectivo').className).toContain(PAYMENT_METHOD_COLORS.CASH);
     expect(within(owed).getByText('Crédito')).toBeDefined();
     expect(within(owed).getByText('1 jul 2026')).toBeDefined();
     expect(within(await rowOf('Ana Pérez')).getByText('Pagado')).toBeDefined();
+  });
+
+  test('una venta sin método muestra un guion en la lista', async () => {
+    api = fakeApi({ ...base, 'GET /sales': () => page([{ ...OWED, method: null }]) });
+    renderApp('/control-panel/sales');
+
+    const row = await rowOf('Luis Gómez');
+    expect(within(row).getByText('-')).toBeDefined();
+    expect(within(row).queryByText('Sin método')).toBeNull();
   });
 
   test('crea una venta fiada con ajuste y pago inicial', async () => {
@@ -161,12 +177,14 @@ describe('ventas', () => {
     await user.type(quantity, '2');
     // Precio con la promoción del día
     expect(within(form).getByLabelText(/^Monto/).textContent).toBe(formatMoney(8_000_000, 'COP'));
+    expect(within(form).getByLabelText(/^Ajuste/).getAttribute('step')).toBe('1000');
     await user.type(within(form).getByLabelText(/^Ajuste/), '-5000');
     expect(within(form).getByLabelText(/^Monto/).textContent).toBe(formatMoney(7_500_000, 'COP'));
 
     expect(within(form).queryByLabelText(/^Pago inicial/)).toBeNull();
     await user.selectOptions(within(form).getByLabelText(STATE_LABEL), 'CREDIT');
     await user.selectOptions(within(form).getByLabelText(/^Método de Pago/), 'CASH');
+    expect(within(form).getByLabelText(/^Pago inicial/).getAttribute('step')).toBe('1000');
     await user.type(within(form).getByLabelText(/^Pago inicial/), '10000');
     await user.selectOptions(within(form).getByLabelText(/^Método del pago inicial/), 'NEQUI');
     await user.click(within(form).getByRole('button', { name: 'Crear Venta' }));
@@ -182,6 +200,69 @@ describe('ventas', () => {
       }),
     );
     expect(await screen.findByText('¡Venta creada exitosamente!')).toBeDefined();
+  });
+
+  test('el estado va antes del método, que solo es obligatorio si algo se paga de contado', async () => {
+    api = fakeApi({ ...base, 'POST /sales': () => created({ ...OWED, method: null }, null, 0) });
+    const user = userEvent.setup();
+    renderApp('/control-panel/sales');
+
+    await user.click(await screen.findByRole('button', { name: 'Crear Nuevo' }));
+    const form = dialogNamed('Nueva Venta');
+    const state = within(form).getByLabelText(STATE_LABEL);
+    const method = () => within(form).getByLabelText(/^Método de Pago/);
+    expect(state.compareDocumentPosition(method()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect((method() as HTMLSelectElement).required).toBe(true);
+
+    await pickCustomerAndProduct(user, form);
+    await user.selectOptions(state, 'CREDIT');
+    expect((method() as HTMLSelectElement).required).toBe(false);
+    expect(within(form).getByText('Opcional: nada se paga de contado.')).toBeDefined();
+
+    // Combinado con un producto pagado vuelve a exigirlo
+    await user.selectOptions(state, 'COMBINED');
+    expect((method() as HTMLSelectElement).required).toBe(false);
+    await user.selectOptions(within(form).getByLabelText('Estado de Blusa roja'), 'PAID');
+    expect((method() as HTMLSelectElement).required).toBe(true);
+    await user.selectOptions(within(form).getByLabelText('Estado de Blusa roja'), 'SEPARATE');
+
+    await user.click(within(form).getByRole('button', { name: 'Crear Venta' }));
+    await waitFor(() =>
+      expect(api!.callsTo('POST /sales')[0]?.body).toMatchObject({
+        method: null,
+        items: [{ productId: 'p-1', quantity: 1, state: 'SEPARATE' }],
+        firstPayment: null,
+      }),
+    );
+  });
+
+  test('la lista de productos se pliega y se quitan con la x gris', async () => {
+    api = fakeApi(base);
+    const user = userEvent.setup();
+    renderApp('/control-panel/sales');
+
+    await user.click(await screen.findByRole('button', { name: 'Crear Nuevo' }));
+    const form = dialogNamed('Nueva Venta');
+    await pickCustomerAndProduct(user, form);
+
+    // Abierta por defecto, mostrando los productos
+    const toggle = within(form).getByRole('button', { name: /^Lista de productos \(1\)/ });
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(toggle.textContent).toContain('Ocultar');
+    expect(within(form).getByLabelText('Cantidad de Blusa roja')).toBeDefined();
+    const remove = within(form).getByRole('button', { name: 'Quitar Blusa roja' });
+    expect(remove.className).toContain('text-gray-500');
+    expect(remove.className).not.toContain('text-red');
+
+    await user.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.textContent).toContain('Mostrar');
+    expect(within(form).queryByLabelText('Cantidad de Blusa roja')).toBeNull();
+    await user.click(toggle);
+    expect(within(form).getByLabelText('Cantidad de Blusa roja')).toBeDefined();
+    await user.click(within(form).getByRole('button', { name: 'Quitar Blusa roja' }));
+    expect(within(form).queryByRole('button', { name: /^Lista de productos/ })).toBeNull();
+    expect(within(form).getByText('Selecciona productos')).toBeDefined();
   });
 
   test('el selector de productos no confirma vacío ni anida su formulario', async () => {
@@ -268,8 +349,10 @@ describe('ventas', () => {
     const user = userEvent.setup();
     renderApp('/control-panel/sales');
 
-    await user.click(await screen.findByRole('button', { name: `Ver detalles de venta ${formatMoney(5_000_000, 'COP')} - Luis Gómez` }));
+    // Clic en la fila: abre los detalles, no selecciona
+    await user.click(await screen.findByText('Luis Gómez'));
     const details = dialogNamed('Detalles de la Venta');
+    expect(screen.queryByText('1 seleccionados')).toBeNull();
     expect(await within(details).findByText('Blusa roja')).toBeDefined();
     const payment = within(details).getByText('2 jul 2026').closest('tr')!;
     expect(within(payment).getByText(formatMoney(1_000_000, 'COP'))).toBeDefined();

@@ -97,13 +97,31 @@ const echo = (extra: Record<string, unknown> = {}) => ({
 });
 
 const lastQuery = () => api!.callsTo('GET /dashboard').at(-1)!.query;
+const dashboardCalls = () => api!.callsTo('GET /dashboard').length;
+
+/** El panel no se pide solo: hay que pulsar el botón */
+async function calculate(user = userEvent.setup()) {
+  await user.click(await screen.findByRole('button', { name: 'Calcular indicadores' }));
+}
 
 describe('panel de control', () => {
+  test('al abrir no pide nada hasta pulsar el botón', async () => {
+    api = fakeApi(echo());
+    renderApp('/control-panel');
+
+    expect(await screen.findByRole('heading', { name: 'Panel de Control' })).toBeDefined();
+    // Un solo botón, en el centro del panel vacío
+    expect(screen.getAllByRole('button', { name: 'Calcular indicadores' })).toHaveLength(1);
+    expect(screen.queryByRole('region', { name: 'Vista general' })).toBeNull();
+    expect(dashboardCalls()).toBe(0);
+  });
+
   test('muestra los indicadores del último mes por defecto', async () => {
     api = fakeApi(echo());
     renderApp('/control-panel');
 
     expect(await screen.findByRole('heading', { name: 'Panel de Control' })).toBeDefined();
+    await calculate();
     const general = await screen.findByRole('region', { name: 'Vista general' });
     expect(within(general).getByText(COP(30_000_000))).toBeDefined();
     // Sube 50 % frente al periodo anterior: con texto, no solo color
@@ -123,33 +141,53 @@ describe('panel de control', () => {
     expect(screen.getByRole('region', { name: 'Eventos' }).textContent).toContain('Sin eventos vigentes ni próximos.');
   });
 
-  test('el rango y el umbral viven en la URL y vuelven a pedir los datos', async () => {
+  test('el rango y el umbral viven en la URL y se aplican al volver a calcular', async () => {
     api = fakeApi(echo());
     const user = userEvent.setup();
     const { router } = renderApp('/control-panel');
+    await calculate(user);
     await screen.findByRole('region', { name: 'Vista general' });
 
+    // Cambiar el filtro no pide nada: quedan las cifras anteriores con un aviso
     await user.selectOptions(screen.getByLabelText('Rango'), 'year');
-    await waitFor(() => expect(lastQuery().range).toBe('year'));
     expect(router.state.location.search).toMatchObject({ range: 'year' });
+    expect(await screen.findByRole('status')).toBeDefined();
+    expect(screen.getByRole('status').textContent).toContain('último mes');
+    expect(screen.getByRole('table', { name: 'Tendencia de ventas — Último mes' })).toBeDefined();
+    expect(dashboardCalls()).toBe(1);
+
+    await calculate(user);
+    await waitFor(() => expect(lastQuery().range).toBe('year'));
     expect(await screen.findByRole('table', { name: 'Tendencia de ventas — Último año' })).toBeDefined();
+    expect(screen.queryByRole('status')).toBeNull();
 
     const threshold = screen.getByLabelText('Umbral stock bajo');
     await user.clear(threshold);
     await user.type(threshold, '3{Enter}');
+    expect(dashboardCalls()).toBe(2);
+    await calculate(user);
     await waitFor(() => expect(lastQuery().stockLow).toBe('3'));
     expect(await screen.findByText('Stock bajo (≤ 3)')).toBeDefined();
+
+    // Volver a filtros ya calculados usa la caché: no pide de nuevo
+    await user.selectOptions(screen.getByLabelText('Rango'), 'month');
+    await user.clear(threshold);
+    await user.type(threshold, '5{Enter}');
+    expect(await screen.findByRole('table', { name: 'Tendencia de ventas — Último mes' })).toBeDefined();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(dashboardCalls()).toBe(3);
 
     // Un valor inválido no se manda: vuelve al vigente
     await user.clear(threshold);
     await user.type(threshold, '-2');
     await user.tab();
-    expect((threshold as HTMLInputElement).value).toBe('3');
+    expect((threshold as HTMLInputElement).value).toBe('5');
   });
 
   test('abre con los parámetros de la URL', async () => {
     api = fakeApi(echo());
     renderApp('/control-panel?range=week&stockLow=8');
+    await calculate();
     expect(await screen.findByText('Stock bajo (≤ 8)')).toBeDefined();
     expect(lastQuery()).toEqual({ range: 'week', currency: 'COP', stockLow: '8' });
   });
@@ -158,6 +196,7 @@ describe('panel de control', () => {
     api = fakeApi(echo());
     const user = userEvent.setup();
     renderApp('/control-panel');
+    await calculate(user);
     const general = await screen.findByRole('region', { name: 'Vista general' });
 
     await user.hover(within(general).getByTestId('trend-bar-2026-11-30'));
@@ -175,6 +214,7 @@ describe('panel de control', () => {
     };
     api = fakeApi(echo(empty));
     renderApp('/control-panel');
+    await calculate();
     const general = await screen.findByRole('region', { name: 'Vista general' });
     expect(within(general).getByText('Sin ingresos en el rango.')).toBeDefined();
     expect(within(general).getByText('Sin ventas en el rango.')).toBeDefined();
@@ -189,6 +229,7 @@ describe('panel de control', () => {
     });
     const user = userEvent.setup();
     renderApp('/control-panel');
+    await calculate(user);
 
     expect(await screen.findByText('Rango no válido.')).toBeDefined();
     fail = false;

@@ -31,16 +31,18 @@ interface CustomerFieldProps {
   errors?: readonly string[];
 }
 
-/** Cliente de la venta, elegido en un selector paginado del servidor */
+/** Cliente de la venta, elegido en un selector paginado del servidor. Ocupa una columna: comparte fila con los productos */
 export function CustomerField({ value, onChange, errors }: CustomerFieldProps) {
   const id = useId();
   const [picking, setPicking] = useState(false);
   return (
-    <FieldShell id={id} label="Cliente" name="customerId" required wide errors={errors}>
+    <FieldShell id={id} label="Cliente" name="customerId" required errors={errors}>
       <div className="flex items-center gap-2">
-        <div className="flex min-h-11 flex-1 items-center gap-2 rounded-lg border-2 border-gray-200 px-4 py-2 text-sm">
+        <div className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg border-2 border-gray-200 px-4 py-2 text-sm">
           <PersonIcon className="size-4 shrink-0 text-gray-400" />
-          <span className={value ? 'truncate text-gray-900' : 'text-gray-400'}>{value?.name ?? 'Selecciona un cliente'}</span>
+          <span className={`truncate ${value ? 'text-gray-900' : 'text-gray-400'}`} title={value?.name}>
+            {value?.name ?? 'Selecciona un cliente'}
+          </span>
         </div>
         {onChange && (
           <button
@@ -48,7 +50,7 @@ export function CustomerField({ value, onChange, errors }: CustomerFieldProps) {
             type="button"
             aria-label="Seleccionar cliente"
             onClick={() => setPicking(true)}
-            className="cursor-pointer rounded-lg bg-pink-100 px-4 py-2.5 text-sm font-semibold text-pink-700 hover:bg-pink-200"
+            className="shrink-0 cursor-pointer rounded-lg bg-pink-100 px-4 py-2.5 text-sm font-semibold text-pink-700 hover:bg-pink-200"
           >
             Buscar
           </button>

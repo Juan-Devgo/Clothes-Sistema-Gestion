@@ -149,7 +149,7 @@ describe('armar la respuesta', () => {
           revenueMinor: 1_000,
           count: 3,
           trend: [{ bucket: '2026-06-30', revenueMinor: 1_000, count: 3 }, { bucket: '1999-01-01', revenueMinor: 5, count: 1 }],
-          byMethod: [{ code: 'NEQUI', revenueMinor: 1_000 }],
+          byMethod: [{ code: 'NEQUI', revenueMinor: 1_000 }, { code: null, revenueMinor: 300 }],
           byState: [{ code: 'CREDIT', count: 3 }],
         },
         customers: {
@@ -179,7 +179,10 @@ describe('armar la respuesta', () => {
       count: 3,
     });
     expect(data.sales.trend.some((point) => point.bucket === '1999-01-01')).toBe(false);
-    expect(data.sales.byMethod).toEqual([{ code: 'NEQUI', label: 'Nequi', revenueMinor: 1_000 }]);
+    expect(data.sales.byMethod).toEqual([
+      { code: 'NEQUI', label: 'Nequi', revenueMinor: 1_000 },
+      { code: null, label: 'Sin método', revenueMinor: 300 },
+    ]);
     expect(data.sales.byState).toEqual([{ code: 'CREDIT', label: 'Crédito', count: 3 }]);
     expect(data.customers.ageDistribution.map(({ count }) => count)).toEqual([1, 2, 0, 0, 2]);
     expect(data.customers.upcomingBirthdays).toEqual([{ id: 'c1', fullName: 'Ana', birthdate: '2030-07-09', age: 0 }]);

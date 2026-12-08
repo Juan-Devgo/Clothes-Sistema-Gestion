@@ -79,8 +79,10 @@ describe('productos', () => {
 
     const row = (await screen.findByText('Blusa roja')).closest('tr')!;
     expect(within(row).getByText(formatMoney(5_000_000, 'COP'))).toBeDefined();
-    expect(within(row).getByText('Ropa')).toBeDefined();
-    expect(within(row).getByText('Con Stock')).toBeDefined();
+    // Enumeraciones centradas, como en ventas
+    expect(within(row).getByText('Ropa').closest('td')!.className).toContain('text-center');
+    expect(within(row).getByText('Blusa').closest('td')!.className).toContain('text-center');
+    expect(within(row).getByText('Con Stock').closest('td')!.className).toContain('text-center');
     expect(within(row).getByRole('switch', { name: 'Desactivar Blusa roja' }).getAttribute('aria-checked')).toBe('true');
     const retired = screen.getByRole('switch', { name: 'Activar Botas' }).closest('tr')!;
     expect(within(retired).getByRole('switch', { name: 'Activar Botas' }).getAttribute('aria-checked')).toBe('false');
@@ -100,6 +102,7 @@ describe('productos', () => {
     await user.click(await screen.findByRole('button', { name: 'Crear Nuevo' }));
     const form = dialogNamed('Nuevo Producto');
     await user.type(within(form).getByLabelText(/^Nombre/), 'Pantalón azul');
+    expect(within(form).getByLabelText(/^Precio/).getAttribute('step')).toBe('1000');
     await user.type(within(form).getByLabelText(/^Precio/), '50000');
     await user.type(within(form).getByLabelText(/^Stock/), '3');
     const subcategory = within(form).getByLabelText(/^Subcategoría/) as HTMLSelectElement;
@@ -184,8 +187,25 @@ describe('productos', () => {
     expect(within(details).getByAltText('Blusa roja').getAttribute('src')).toBe('/api/products/p-1/photo');
     await user.click(within(details).getByRole('button', { name: 'Cerrar' }));
 
+    // Clic en la fila: abre los detalles, no selecciona
+    await user.click(screen.getByText('Blusa roja'));
+    expect(dialogNamed('Detalles del Producto')).toBeDefined();
+    expect(screen.queryByText('1 seleccionados')).toBeNull();
+    await user.click(within(dialogNamed('Detalles del Producto')).getByRole('button', { name: 'Cerrar' }));
+
     await user.click(screen.getByRole('button', { name: 'Eliminar producto Blusa roja' }));
     expect(within(dialogNamed('Eliminación Producto')).getByRole('note').textContent).toBe('Se quitará de sus 2 promociones.');
+  });
+
+  test('sin subcategoría muestra un guion en los detalles', async () => {
+    api = fakeApi({ ...base, 'GET /products': () => page([{ ...BOTAS, subcategoryCode: null, subcategory: null }]) });
+    const user = userEvent.setup();
+    renderApp('/control-panel/products');
+
+    await user.click(await screen.findByRole('button', { name: 'Ver detalles de Botas' }));
+    const details = dialogNamed('Detalles del Producto');
+    expect(within(details).getByText('-')).toBeDefined();
+    expect(within(details).queryByText(/^Sin subcategoría/)).toBeNull();
   });
 
   test('Excel: categoría por nombre, precio en pesos y columnas de la plantilla vieja', () => {

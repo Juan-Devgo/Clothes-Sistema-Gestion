@@ -9,6 +9,16 @@ export type CurrencyCode = 'COP' | 'USD';
 
 const MINOR_PER_MAJOR = 100;
 
+/**
+ * Paso de los campos de pesos: las flechas suben o bajan de a $1.000.
+ *
+ * El paso cuenta desde `min`: con `min={1}` las flechas darían 1.001, 2.001…,
+ * por eso los campos de pesos usan `min={0}` (el backend rechaza el cero).
+ * Los formularios van con `noValidate`, así que se puede escribir cualquier
+ * monto, como 49.900.
+ */
+export const COP_STEP = 1000;
+
 /** El negocio maneja pesos enteros; los dólares sí llevan centavos */
 const FRACTION_DIGITS: Record<CurrencyCode, number> = { COP: 0, USD: 2 };
 

@@ -85,6 +85,10 @@ Reglas:
   usan `currencyInput()` (COP por defecto, rechaza las no habilitadas).
 - **Borrar una venta borra sus pagos** (`account_payments.sale_id … ON DELETE CASCADE`, migración
   `0002`). La UI debe advertir antes de confirmar que se eliminarán los pagos asociados.
+- **Método de pago de la venta opcional** (`sales.method` admite `NULL`: SQLite `0003`, Postgres
+  `0002`): solo es obligatorio si algún producto queda `PAID` (`saleNeedsMethod`), al crear y al
+  editar; `null` o `''` lo quita. Los abonos siempre llevan método. El panel agrupa las ventas sin
+  método como «Sin método» (`code: null`).
 - **Auth:** toda `/api/*` exige sesión salvo `PUBLIC_AUTH_PATHS` (`api/routes/auth.ts`); una ruta
   nueva nace protegida. Cookie `clothes_session` HttpOnly + SameSite=Lax; en BD solo el SHA-256
   del token y de los códigos. Contraseñas argon2id (`Bun.password`); los bcrypt de Strapi se
@@ -144,7 +148,10 @@ Reglas:
   cada sentencia va después de una línea `-- statement` (la Data API ejecuta una por llamada), texto
   `COLLATE "C"`, enteros `BIGINT`, restricciones únicas con nombre `"tabla.col1,col2"` (así
   `DuplicateKeyError` trae los campos) y sin mayúsculas con índice único sobre `lower(col)`. Cada
-  migración corre en su transacción con un candado (`pg_advisory_xact_lock`).
+  migración corre en su transacción con un candado (`pg_advisory_xact_lock`). En SQLite, cambiar una
+  columna exige reconstruir la tabla (crear `_new`, copiar, `DROP`, renombrar y recrear índices): el
+  migrador apaga `foreign_keys` mientras migra (si no, el `DROP` borraría en cascada a las hijas) y
+  cada migración pasa `PRAGMA foreign_key_check` antes de confirmar.
 - `src/tools/strapi-import/` (`bun run db:import-strapi`): migración de una sola vez desde Strapi;
   fuera de las capas a propósito (SQL directo, conserva fechas y `legacy_document_id`). Escribe en el
   motor y el almacén de fotos que eligen `PERSISTENCE` y `STORAGE` (`openTarget` en `target.ts`:

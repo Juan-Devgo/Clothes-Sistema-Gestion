@@ -9,6 +9,7 @@ import { fullName } from '@/features/customers/api';
 import { errorMessage } from '@/lib/query-client';
 import { formatDate, formatMoney } from '@/lib/format';
 import { labelOf, paymentMethodsQuery, SALE_STATE_COLORS, saleStatesQuery, saleViewQuery, salesApi, type Sale, type SaleView } from './api';
+import { MethodBadge } from './method-badge';
 
 const COP = (minor: number) => formatMoney(minor, 'COP');
 
@@ -21,14 +22,15 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Table({ headers, children }: { headers: string[]; children: ReactNode }) {
+/** `centered`: columnas de catálogo (estado, método), centradas como en las tablas grandes */
+function Table({ headers, centered = [], children }: { headers: string[]; centered?: string[]; children: ReactNode }) {
   return (
     <div className="overflow-x-auto rounded-lg border border-gray-200">
       <table className="w-full text-sm">
         <thead className="bg-gray-50 text-left text-xs text-gray-500 uppercase">
           <tr>
             {headers.map((header) => (
-              <th key={header} className="px-3 py-2">
+              <th key={header} className={`px-3 py-2 ${centered.includes(header) ? 'text-center' : ''}`}>
                 {header}
               </th>
             ))}
@@ -96,7 +98,8 @@ function Details({ sale }: { sale: SaleView }) {
         <div className="min-w-0">
           <h3 className="truncate text-lg font-semibold text-gray-900">{fullName(sale.customer)}</h3>
           <p className="text-sm text-gray-500">
-            {formatDate(sale.createdAt)} · {labelOf(methods.data, sale.method)}
+            {formatDate(sale.createdAt)}
+            {sale.method && ` · ${labelOf(methods.data, sale.method)}`}
           </p>
         </div>
         <StateBadge code={sale.state} label={labelOf(states.data, sale.state)} colors={SALE_STATE_COLORS} />
@@ -111,13 +114,13 @@ function Details({ sale }: { sale: SaleView }) {
       </div>
 
       <Section title="Productos">
-        <Table headers={['Producto', 'Cantidad', 'Pagadas', 'Estado', 'Precio', 'Subtotal']}>
+        <Table headers={['Producto', 'Cantidad', 'Pagadas', 'Estado', 'Precio', 'Subtotal']} centered={['Estado']}>
           {sale.details.map((detail) => (
             <tr key={detail.id}>
               <td className="px-3 py-2">{detail.productName}</td>
               <td className="px-3 py-2 tabular-nums">{detail.quantity}</td>
               <td className="px-3 py-2 tabular-nums">{detail.paidQuantity}</td>
-              <td className="px-3 py-2">
+              <td className="px-3 py-2 text-center">
                 <StateBadge code={detail.state} label={labelOf(states.data, detail.state)} colors={SALE_STATE_COLORS} />
               </td>
               <td className="px-3 py-2 tabular-nums">{COP(detail.unitPriceMinor)}</td>
@@ -131,11 +134,13 @@ function Details({ sale }: { sale: SaleView }) {
         {sale.payments.length === 0 ? (
           <p className="text-sm text-gray-500">Sin abonos registrados.</p>
         ) : (
-          <Table headers={['Fecha', 'Método', 'Monto']}>
+          <Table headers={['Fecha', 'Método', 'Monto']} centered={['Método']}>
             {sale.payments.map((payment) => (
               <tr key={payment.id}>
                 <td className="px-3 py-2">{formatDate(payment.createdAt)}</td>
-                <td className="px-3 py-2">{labelOf(methods.data, payment.method)}</td>
+                <td className="px-3 py-2 text-center">
+                  <MethodBadge methods={methods.data} code={payment.method} />
+                </td>
                 <td className="px-3 py-2 tabular-nums">{COP(payment.amountMinor)}</td>
               </tr>
             ))}

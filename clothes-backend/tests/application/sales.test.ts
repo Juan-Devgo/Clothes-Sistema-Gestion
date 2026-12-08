@@ -164,10 +164,37 @@ describeEachEngine('ventas', (engine) => {
       expect(next.sale.id).not.toBe(paid.id);
     });
 
+    test('el método solo es obligatorio si algo se pagó de contado', async () => {
+      const credit = await sell([{ productId: jean, quantity: 1, state: 'CREDIT' }], { method: null });
+      expect(credit.sale).toMatchObject({ state: 'CREDIT', method: null });
+      const separate = await c.sales.create.execute({
+        customerId: (await c.customers.create.execute({ firstName: 'Luis', lastName: 'Gómez', phone: '+573002222222' })).id,
+        method: '',
+        items: [{ productId: blusa, quantity: 1, state: 'SEPARATE' }],
+      });
+      expect(separate.sale).toMatchObject({ state: 'SEPARATE', method: null });
+
+      const required = { method: ['El método de pago es requerido'] };
+      expect(await asyncFieldErrorsOf(() => sell([{ productId: jean, quantity: 1 }], { method: null }))).toEqual(required);
+      expect(
+        await asyncFieldErrorsOf(() =>
+          sell(
+            [
+              { productId: jean, quantity: 1, state: 'PAID' },
+              { productId: blusa, quantity: 1, state: 'CREDIT' },
+            ],
+            { method: undefined },
+          ),
+        ),
+      ).toEqual(required);
+    });
+
     test('validación con los mensajes de la app anterior', async () => {
-      expect(await asyncFieldErrorsOf(() => c.sales.create.execute({ customerId: '', method: '', items: [] } as never))).toEqual({
+      expect(await asyncFieldErrorsOf(() => c.sales.create.execute({ customerId: '', method: '', items: [{ productId: blusa, quantity: 1 }] } as never))).toEqual({
         customerId: ['El cliente es requerido'],
         method: ['El método de pago es requerido'],
+      });
+      expect(await asyncFieldErrorsOf(() => c.sales.create.execute({ customerId: ana.id, items: [] } as never))).toEqual({
         items: ['Los productos son requeridos'],
       });
       expect(await asyncFieldErrorsOf(() => sell([{ productId: blusa, quantity: 0, state: 'GRATIS' }], { method: 'BITCOIN' }))).toEqual({

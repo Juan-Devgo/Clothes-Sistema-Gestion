@@ -83,7 +83,8 @@ export interface DashboardData {
   sales: {
     trend: TrendPoint[];
     topProducts: { id: string; name: string; quantity: number; revenueMinor: number; category: string | null }[];
-    byMethod: { code: string; label: string; revenueMinor: number }[];
+    /** `code` `null`: ventas sin método (solo fiado o separado) */
+    byMethod: { code: string | null; label: string; revenueMinor: number }[];
     byState: Labeled[];
     todayRevenueMinor: number;
     weekRevenueMinor: number;
@@ -136,11 +137,17 @@ export interface DashboardData {
 
 export const dashboardKey = ['dashboard'] as const;
 
+/**
+ * El panel cuesta muchas consultas en el backend: no se pide solo (ni al montar,
+ * ni al cambiar los filtros, ni al invalidar). Se calcula con `refetch()` desde
+ * el botón; lo que ya esté en caché para esos filtros se muestra sin pedir nada.
+ */
 export const dashboardQuery = ({ range, currency, stockLow }: DashboardSearch) =>
   queryOptions({
     queryKey: [...dashboardKey, { range, currency, stockLow }],
     queryFn: () => api.get<DataResponse<DashboardData>>('/dashboard', { query: { range, currency, stockLow } }).then(dataOf),
-    // Al cambiar el rango se queda lo anterior en pantalla mientras llega lo nuevo
+    enabled: false,
+    // Al cambiar los filtros se quedan las cifras anteriores hasta que se vuelva a calcular
     placeholderData: keepPreviousData,
   });
 

@@ -25,16 +25,38 @@ export function migrate(db: Database, migrations: readonly Migration[] = SQLITE_
   );
 
   const pending = migrations.filter((migration) => !applied.has(migration.name));
+  if (pending.length === 0) return [];
 
-  for (const migration of pending) {
-    db.transaction(() => {
-      db.run(migration.sql);
-      db.run('INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)', [
-        migration.name,
-        new Date().toISOString(),
-      ]);
-    })();
+  // Reconstruir una tabla (crear, copiar, borrar, renombrar) con las llaves
+  // activas haría que el DROP borrara en cascada las filas que la apuntan. El
+  // PRAGMA no cambia dentro de una transacción: se apaga antes y cada migración
+  // comprueba las llaves antes de confirmar.
+  const foreignKeys = db.query<{ foreign_keys: number }, []>('PRAGMA foreign_keys').get()?.foreign_keys === 1;
+  if (foreignKeys) db.run('PRAGMA foreign_keys = OFF');
+
+  try {
+    for (const migration of pending) {
+      db.transaction(() => {
+        db.run(migration.sql);
+        assertForeignKeys(db, migration.name);
+        db.run('INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)', [
+          migration.name,
+          new Date().toISOString(),
+        ]);
+      })();
+    }
+  } finally {
+    if (foreignKeys) db.run('PRAGMA foreign_keys = ON');
   }
 
   return pending.map((migration) => migration.name);
+}
+
+/** Falla (y deshace la migración) si alguna fila quedó apuntando a algo que no existe */
+function assertForeignKeys(db: Database, migration: string): void {
+  const broken = db.query<{ table: string }, []>('PRAGMA foreign_key_check').all();
+  if (broken.length > 0) {
+    const tables = [...new Set(broken.map((row) => row.table))].join(', ');
+    throw new Error(`La migración ${migration} deja llaves foráneas rotas en: ${tables}`);
+  }
 }

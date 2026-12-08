@@ -59,6 +59,7 @@ export function ProductsTab({ customer, account }: { customer: Customer; account
         id: 'state',
         accessorKey: 'state',
         header: 'Estado',
+        meta: { className: 'text-center' },
         cell: ({ row }) => <StateBadge code={row.original.state} label={labelOf(states.data, row.original.state)} colors={SALE_STATE_COLORS} />,
       },
       {

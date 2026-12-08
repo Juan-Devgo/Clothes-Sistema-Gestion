@@ -92,6 +92,8 @@ export interface CrudTableProps<T extends Identified> {
   highlightedRowIds?: readonly string[];
   /** Otras consultas que cambian con el módulo (una venta mueve stock y cuentas) */
   refreshKeys?: readonly (readonly unknown[])[];
+  /** Clic en la fila (abrir detalles); sin esto, el clic marca la fila para las acciones masivas */
+  onRowClick?: (row: T) => void;
 }
 
 /**
@@ -115,6 +117,7 @@ export function CrudTable<T extends Identified>({
   modalSize,
   highlightedRowIds = [],
   refreshKeys = [],
+  onRowClick,
 }: CrudTableProps<T>) {
   const queryClient = useQueryClient();
   const [search, setSearch] = useUrlTableSearch();
@@ -238,6 +241,7 @@ export function CrudTable<T extends Identified>({
           bulkActions={bulkActions}
           highlightedRowIds={[...highlighted, ...highlightedRowIds]}
           actions={toolbar}
+          onRowClick={onRowClick}
         />
       )}
 

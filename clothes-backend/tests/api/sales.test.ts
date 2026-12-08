@@ -59,6 +59,20 @@ describe('/api/sales', () => {
     expect(states.map((state) => state.code)).toEqual(['PAID', 'CREDIT', 'SEPARATE', 'COMBINED']);
   });
 
+  test('el método es opcional si nada se pagó de contado, y se puede quitar', async () => {
+    const created = await request('/api/sales', json('POST', credit({ method: null })));
+    expect(created.status).toBe(201);
+    const { id } = await dataOf<{ id: string }>(created);
+
+    const withMethod = await request(`/api/sales/${id}`, json('PATCH', { method: 'NEQUI' }));
+    expect(await dataOf(withMethod)).toMatchObject({ method: 'NEQUI' });
+    expect(await dataOf(await request(`/api/sales/${id}`, json('PATCH', { method: null })))).toMatchObject({ method: null });
+
+    const paid = await request('/api/sales', json('POST', credit({ method: null, items: [{ productId: jean.id, quantity: 1 }] })));
+    expect(paid.status).toBe(422);
+    expect(await paid.json()).toMatchObject({ error: { fieldErrors: { method: ['El método de pago es requerido'] } } });
+  });
+
   test('forma del cuerpo y errores del dominio', async () => {
     const shape = await request('/api/sales', json('POST', credit({ items: [{ productId: jean.id, quantity: '2' }] })));
     expect(shape.status).toBe(422);

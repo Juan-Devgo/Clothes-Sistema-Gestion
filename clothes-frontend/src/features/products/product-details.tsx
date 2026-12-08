@@ -19,8 +19,8 @@ function Details({ product }: { product: Product }) {
         <StateBadge code={product.state} label={PRODUCT_STATES[product.state]} colors={STOCK_STATE_COLORS} />
       </div>
       <div className="flex flex-wrap gap-2">
-        <CategoryBadge category={product.category} fallback="Sin categoría" />
-        <CategoryBadge category={product.subcategory} parent={product.categoryCode} fallback="Sin subcategoría" />
+        <CategoryBadge category={product.category} />
+        <CategoryBadge category={product.subcategory} parent={product.categoryCode} />
       </div>
       <div className="flex aspect-square max-h-80 items-center justify-center overflow-hidden rounded-lg border border-gray-200 bg-gray-50 text-gray-300">
         {product.photoUrl ? (
