@@ -56,7 +56,7 @@ Para usar `terraform` a mano: `set -a; source infra/.env; set +a`.
 | `TF_VAR_origin_verify_secret_version` | `1` | Subirlo rota el secreto de origen |
 | `TF_VAR_aurora_engine_version` | `16.14` | Versión de Aurora PostgreSQL (≥ 16.3 para pausarse) |
 | `TF_VAR_aurora_max_capacity` | `2` | ACU máximas (la mínima es 0) |
-| `TF_VAR_aurora_seconds_until_auto_pause` | `300` | Segundos sin conexiones antes de pausarse |
+| `TF_VAR_aurora_seconds_until_auto_pause` | `3600` | Segundos sin conexiones antes de pausarse |
 | `TF_VAR_aurora_backup_retention_days` | `7` | Días de copias automáticas |
 | `TF_VAR_db_password_version` | `1` | Subirlo cambia la clave de la base |
 | `TF_VAR_deletion_protection` | `true` | Protección contra borrado de la base |
@@ -160,7 +160,7 @@ una redirección web del proveedor hacia `www`. El filtro de IP aplica igual en 
 
 ## Costos (aproximados)
 
-- **Aurora Serverless v2** con mínimo 0 ACU: tras `aurora_seconds_until_auto_pause` (5 min) sin
+- **Aurora Serverless v2** con mínimo 0 ACU: tras `aurora_seconds_until_auto_pause` (1 h) sin
   conexiones se pausa y no cobra cómputo, solo almacenamiento (y copias por encima del tamaño de la
   base). La primera petición tras la pausa la despierta: unos **15 s** (30 s o más tras un día pausada).
   La función reintenta mientras despierta; el primer clic del día puede tardar.
