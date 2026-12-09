@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import toast from 'react-hot-toast';
 import { SelectField } from '@/components/form/fields';
-import { DownloadIcon, WhatsappIcon } from '@/components/icons';
+import { CopyIcon, DownloadIcon, WhatsappIcon } from '@/components/icons';
 import { Modal } from '@/components/ui/modal';
 import { type Customer } from '@/features/customers/api';
 import { formatMoney } from '@/lib/format';
@@ -70,6 +70,12 @@ function SummaryBody({ customer, summaries }: { customer: Customer; summaries: r
     toast.success('Resumen descargado.');
   }
 
+  async function copy() {
+    if (!png) return;
+    if (await copyImage(png.blob)) toast.success('Imagen copiada al portapapeles.');
+    else toast.error('No se pudo copiar la imagen: descárgala con «Descargar PNG».');
+  }
+
   async function share() {
     if (!png || !summary) return;
     const fileName = summaryFileName(summary);
@@ -127,6 +133,10 @@ function SummaryBody({ customer, summaries }: { customer: Customer; summaries: r
         )}
       </div>
       <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+        <button type="button" onClick={() => void copy()} disabled={busy} className={`${actionButton} bg-gray-700 hover:bg-gray-800`}>
+          <CopyIcon className="size-5" />
+          Copiar
+        </button>
         <button type="button" onClick={() => void share()} disabled={busy} className={`${actionButton} bg-green-600 hover:bg-green-700`}>
           <WhatsappIcon className="size-5" />
           Compartir por WhatsApp

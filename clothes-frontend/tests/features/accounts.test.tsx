@@ -382,6 +382,34 @@ describe('cuenta: resumen', () => {
     click.mockRestore();
   });
 
+  test('copia la imagen al portapapeles para pegarla en cualquier chat', async () => {
+    api = fakeApi(withSummaries);
+    const open = spyOn(window, 'open').mockImplementation(() => null);
+    const user = userEvent.setup();
+    // Después de `setup`, que pone su propio portapapeles
+    const write = mock((_items: ClipboardItem[]) => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { value: { write }, configurable: true });
+    const dialog = await openSummary(user);
+
+    await user.click(within(dialog).getByRole('button', { name: 'Copiar' }));
+    expect(await screen.findByText('Imagen copiada al portapapeles.')).toBeDefined();
+    expect(write.mock.calls[0]![0][0]!.types).toEqual(['image/png']);
+    // Solo copia: no abre ningún chat
+    expect(open).not.toHaveBeenCalled();
+    open.mockRestore();
+  });
+
+  test('avisa si el navegador no deja copiar la imagen', async () => {
+    api = fakeApi(withSummaries);
+    const user = userEvent.setup();
+    const write = mock(() => Promise.reject(new DOMException('Write permission denied.', 'NotAllowedError')));
+    Object.defineProperty(navigator, 'clipboard', { value: { write }, configurable: true });
+    const dialog = await openSummary(user);
+
+    await user.click(within(dialog).getByRole('button', { name: 'Copiar' }));
+    expect(await screen.findByText('No se pudo copiar la imagen: descárgala con «Descargar PNG».')).toBeDefined();
+  });
+
   test('comparte la imagen con las apps del sistema cuando se puede', async () => {
     api = fakeApi(withSummaries);
     const share = mock((_data: ShareData) => Promise.resolve());
