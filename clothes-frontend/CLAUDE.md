@@ -29,7 +29,8 @@ Frontend de clothes (React 19 + TanStack Router/Query + Tailwind), servido por B
   que la app anterior) con las cifras de `GET /accounts/:id/summaries`: la resta la arma el backend y
   cuadra con el libro. La vista previa es el mismo PNG que se descarga o comparte. Sin Web Share
   (escritorio) se copia al portapapeles antes de abrir `wa.me` (con la pestaña nueva al frente se pierde
-  el foco y la copia falla); si no se puede copiar, se descarga.
+  el foco y la copia falla); si no se puede copiar, se descarga. El botón «Copiar» solo copia el PNG
+  al portapapeles (para pegarlo en cualquier chat); si el navegador no deja, avisa y no descarga.
 - **Panel de control** (`features/dashboard/`): rango, moneda y umbral viven en la URL
   (`dashboardSearchRoute`). `GET /dashboard` cuesta muchas consultas: `dashboardQuery` va con
   `enabled: false` y solo se pide con el botón «Calcular indicadores» (`refetch`), en el centro del
